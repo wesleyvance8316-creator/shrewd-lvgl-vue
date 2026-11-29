@@ -13,6 +13,8 @@
 
 ### 新增
 
+- **组件库样板** `demo_gauge` **自己画**了(`LV_EVENT_DRAW_MAIN` + `lv_draw_rect`,
+  不再拿子 widget 当替身)—— 控件作者照它写就行。
 - **诊断**(design.md §15):`shrewd_lv_view_nav_dump()` 一行一条打出每个分支与
   模态栈(标出当前分支、栈顶、widget 是否已建);`shrewd_lv_view_bind_count()`
   给泄漏排查用。框架不绑 stdio,一行文本交给调用方。

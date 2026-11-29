@@ -381,6 +381,23 @@ extern const lv_obj_class_t my_gauge_class;
 最容易踩的是:**`lv_obj_class_create_obj()` 只分配,构造在 `lv_obj_class_init_obj()`**
 —— 两步都要。
 
+**自己画**(不是拿子 widget 当替身)是控件作者要的那条路:
+
+```c
+static void my_event_cb(const lv_obj_class_t *cls, lv_event_t *e) {
+    if (LV_EVENT_DRAW_MAIN != lv_event_get_code(e)) return;
+    lv_obj_t *obj = lv_event_get_current_target_obj(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_draw_rect_dsc_t dsc;
+    lv_draw_rect_dsc_init(&dsc);
+    lv_obj_init_draw_rect_dsc(obj, LV_PART_MAIN, &dsc);   /* 圆角/描边从主题来 */
+    lv_draw_rect(layer, &dsc, &coords);
+}
+```
+
+改状态后 `lv_obj_invalidate(obj)`,重画交给 LVGL。`examples/component-lib` 的
+`demo/gauge` 就是这么画的。
+
 ### 9.3 打成包
 
 组件库就是**普通 C 库**:`find_package` 导入,**前缀用自己的,不占用 `shrewd_`**。

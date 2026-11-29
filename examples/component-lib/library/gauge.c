@@ -31,19 +31,63 @@ int demo_gauge_init(void) {
 
 static void demo_gauge_constructor(const lv_obj_class_t *class_p, lv_obj_t *obj) {
     (void)class_p;
-    /* 先跑父类构造,再建自己的子 widget。 */
     demo_gauge_t *g = (demo_gauge_t *)obj;
     g->value = 0;
     g->max = 100;
-    g->fill = lv_obj_create(obj);
-    lv_obj_set_size(g->fill, 4, 10);
-    lv_obj_align(g->fill, LV_ALIGN_LEFT_MID, 0, 0);
+    /* **没有子 widget**:控件自己画(见下面的 DRAW_MAIN)。 */
 }
 
 static void demo_gauge_destructor(const lv_obj_class_t *class_p, lv_obj_t *obj) {
     (void)class_p;
     (void)obj;
-    /* 子 widget 随父删除,绑定也级联自清(§3),这里什么都不用做。 */
+}
+
+/* --- 画法:LV_EVENT_DRAW_MAIN 里用 lv_draw_rect 画(§7.3)----------- */
+
+static size_t g_draw_calls;
+
+size_t demo_gauge_draw_count(void) {
+    return g_draw_calls;
+}
+
+static void demo_gauge_draw(lv_event_t *e) {
+    lv_obj_t *obj = lv_event_get_current_target_obj(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    demo_gauge_t *g = (demo_gauge_t *)obj;
+    if ((NULL == obj) || (NULL == layer)) {
+        return;
+    }
+    g_draw_calls += 1;
+
+    lv_area_t coords;
+    lv_obj_get_coords(obj, &coords);
+
+    /* 轨道:整条都是底色。样式(圆角/描边)从主题来。 */
+    lv_draw_rect_dsc_t track;
+    lv_draw_rect_dsc_init(&track);
+    lv_obj_init_draw_rect_dsc(obj, LV_PART_MAIN, &track);
+    track.bg_color = lv_color_hex(0xe0e0e0);
+    lv_draw_rect(layer, &track, &coords);
+
+    /* 水位:按 value/max 占一段。 */
+    if ((0 < g->max) && (0 < g->value)) {
+        lv_area_t fill = coords;
+        int32_t w = (lv_area_get_width(&coords) * g->value) / g->max;
+        if (w < 1) {
+            w = 1;
+        }
+        fill.x2 = (lv_coord_t)(fill.x1 + w - 1);
+        lv_draw_rect_dsc_t dsc = track;
+        dsc.bg_color = lv_color_hex(0x2a6df4);
+        lv_draw_rect(layer, &dsc, &fill);
+    }
+}
+
+static void demo_gauge_event_cb(const lv_obj_class_t *class_p, lv_event_t *e) {
+    (void)class_p;
+    if (LV_EVENT_DRAW_MAIN == lv_event_get_code(e)) {
+        demo_gauge_draw(e);
+    }
 }
 
 /* --- 属性:LVGL property(props,§7.4)----------------------------- */
@@ -60,9 +104,8 @@ void demo_gauge_set_value(lv_obj_t *obj, int32_t value) {
         return;
     }
     g->value = value;
-    /* 填充条按比例 —— 组件内部自己画,这是控件的自由。 */
-    int32_t w = lv_obj_get_width(obj);
-    lv_obj_set_width(g->fill, (0 < g->max) ? ((w * value) / g->max) : 0);
+    /* 自己画的控件:改了状态就让 LVGL 重画这一块。 */
+    lv_obj_invalidate(obj);
     if (0 != demo_gauge_event_value_changed) {
         lv_obj_send_event(obj, demo_gauge_event_value_changed, NULL);
     }
@@ -104,6 +147,7 @@ const lv_obj_class_t demo_gauge_class = {
     .base_class = &lv_obj_class,
     .constructor_cb = demo_gauge_constructor,
     .destructor_cb = demo_gauge_destructor,
+    .event_cb = demo_gauge_event_cb,
     .instance_size = sizeof(demo_gauge_t),
     .name = "demo_gauge",
     .theme_inheritable = 1, /* 走 LVGL 主题(§7.6),不自造 */

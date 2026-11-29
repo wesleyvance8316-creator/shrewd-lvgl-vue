@@ -321,8 +321,13 @@ const lv_obj_class_t mylib_gauge_class = {
 | `lv_property_ops_t` 的 setter/getter 是 `void *`,而 **ISO C 不许函数指针与对象指针互转** | `-Wpedantic` 必叫,显式转换也压不掉;就地 `#pragma` 抑制,别改签名 |
 
 > 前两个最初只在 `/tmp/lvcfg/probe.c` 里验过(`sizeof(lv_obj_class_t)=88`、属性号段
-> `0x10000` 生效)。现在**树里有真的**:`tests/demo_gauge.{c,h}` + `tests/test_widget.c`,
+> `0x10000` 生效)。现在**树里有真的**:`examples/component-lib` 的 `demo/gauge`,
 > 验类真的造出新类型、props 走 property、自定义事件真发、实例与 property 读回一致。
+
+**画法**也是控件作者要的那条路:`demo_gauge` **自己画** —— 类挂 `event_cb`,
+`LV_EVENT_DRAW_MAIN` 里拿 `lv_event_get_layer()` + `lv_obj_init_draw_rect_dsc()`
++ `lv_draw_rect()` 画轨道与水位,**没有子 widget 当替身**;改状态就
+`lv_obj_invalidate()`,重画交给 LVGL。这是 `lv_bar` 那一套。
 
 **自带 `lv_conf.h` 与这两条开关无关,本来就该做**:面向嵌入式,内存 / 字体 / 功能
 裁剪该由我们定,不该吃 lvgl 默认。

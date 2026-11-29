@@ -35,12 +35,14 @@ enum {
 /**
  * 实例:**`lv_obj_t` 必须是第一个成员** —— LVGL 靠它在 `lv_obj_t *` 和
  * `demo_gauge_t *` 之间做转换。状态放实例里(§7.1),不放外部 struct。
+ *
+ * 控件**自己画**:没有子 widget 当替身,`LV_EVENT_DRAW_MAIN` 里用
+ * `lv_draw_rect` 画轨道与水位 —— 这正是控件作者要的那条路(§7.3)。
  */
 typedef struct {
     lv_obj_t obj;
     int32_t value;
     int32_t max;
-    lv_obj_t *fill; /**< 内部填充条 */
 } demo_gauge_t;
 
 /** 类描述符:与原生 widget 同一份机制(继承、构造、析构、属性表)。 */
@@ -60,6 +62,9 @@ extern shrewd_lv_view_emits_t demo_gauge_emits;
 
 /** 组件库的 init:注册自定义事件 id。也可作为 `shrewd_lv_view_plugin_t` 的 init(§7.7)。 */
 int demo_gauge_init(void);
+
+/** 测试/诊断用:重绘走了多少次(证明 draw 路径真的跑过)。 */
+size_t demo_gauge_draw_count(void);
 
 lv_obj_t *demo_gauge_create(lv_obj_t *parent);
 void demo_gauge_set_value(lv_obj_t *g, int32_t value);

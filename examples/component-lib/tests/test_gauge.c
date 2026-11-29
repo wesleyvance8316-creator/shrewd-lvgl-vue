@@ -71,10 +71,6 @@ static void test_custom_event(void) {
     check(2 == g_events, "fired again on change");
 }
 
-static lv_obj_t *demo_gauge_fill(lv_obj_t *g) {
-    return ((demo_gauge_t *)g)->fill;
-}
-
 static int32_t demo_gauge_max(lv_obj_t *g) {
     return ((demo_gauge_t *)g)->max;
 }
@@ -103,8 +99,24 @@ static void test_instance_size(void) {
     /* instance_size 是 16 位位域:太大直接放不下,这是控件作者要知道的约束。 */
     check(sizeof(demo_gauge_t) < 65536, "instance fits the 16-bit instance_size field");
     lv_obj_t *g = demo_gauge_create(lv_screen_active());
-    check(NULL != demo_gauge_fill(g), "constructor built the inner bar");
     check(0 != demo_gauge_max(g), "constructor set a max");
+}
+
+/* --- 8. 自己画:LV_EVENT_DRAW_MAIN 真的跑了(§7.3)------------------ */
+
+static void test_draws(void) {
+    printf("test_draws\n");
+    size_t before = demo_gauge_draw_count();
+    lv_obj_t *g = demo_gauge_create(lv_screen_active());
+    demo_gauge_set_value(g, 60);
+
+    /* 重绘要真的发生才数得上 —— 无头环境下手动刷一帧。 */
+    lv_refr_now(lv_display_get_default());
+    check(before < demo_gauge_draw_count(), "the widget drew itself");
+
+    demo_gauge_set_value(g, 90);
+    lv_refr_now(lv_display_get_default());
+    check(before + 1 < demo_gauge_draw_count(), "it redraws when the value changes");
 }
 
 /* --- 6. 主题接线:控件走 LVGL 主题(§7.6)--------------------------- */
@@ -161,6 +173,7 @@ int main(void) {
     test_binding();
     test_theme();
     test_emits();
+    test_draws();
     test_instance_size();
     if (0 == g_fail) {
         printf("test_widget: ok\n");
