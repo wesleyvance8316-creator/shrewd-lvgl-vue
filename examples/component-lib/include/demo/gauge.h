@@ -49,6 +49,15 @@ extern const lv_obj_class_t demo_gauge_class;
 /** 自定义事件 id(§7.4):值变了就发。先调 `demo_gauge_init()` 注册。 */
 extern uint32_t demo_gauge_event_value_changed;
 
+/**
+ * **这个组件会发什么事件**(§7.8 声明式 emits)—— 一处可枚举。
+ * id 是运行时注册的,所以 `demo_gauge_init()` 会把表填好。
+ *
+ * 订阅建议走 `shrewd_lv_view_event_on(obj, &demo_gauge_emits, "value_changed", …)`
+ * —— 名字签错直接报 `NOT_FOUND`,不会静默失效。
+ */
+extern shrewd_lv_view_emits_t demo_gauge_emits;
+
 /** 组件库的 init:注册自定义事件 id。也可作为 `shrewd_lv_view_plugin_t` 的 init(§7.7)。 */
 int demo_gauge_init(void);
 

@@ -202,6 +202,34 @@ static void test_bind_count(void) {
     check(base == shrewd_lv_view_bind_count(), "they all died with the widgets");
 }
 
+/* --- 声明式 emits 的契约(§7.8)-------------------------------------- */
+
+static void poke_cb(lv_event_t *e) {
+    (void)e;
+}
+
+static void test_emits_contract(void) {
+    printf("test_emits_contract\n");
+    static shrewd_lv_view_event_t events[1];
+    events[0].name = "ping";
+    events[0].id = 4242;
+    shrewd_lv_view_emits_t emits = {
+        .component = "unit",
+        .events = events,
+        .count = 1,
+    };
+
+    lv_obj_t *obj = lv_obj_create(lv_screen_active());
+    check(SHREWD_LV_VIEW_ERR_NOT_FOUND
+              == shrewd_lv_view_event_on(obj, &emits, "pong", poke_cb, NULL),
+          "undeclared name is refused");
+    check(SHREWD_LV_VIEW_ERR_ARG_INVALID
+              == shrewd_lv_view_event_on(obj, &emits, "ping", NULL, NULL),
+          "NULL callback is refused");
+    check(4242 == shrewd_lv_view_event_id(&emits, "ping"), "declared name resolves");
+    check(0 == shrewd_lv_view_event_id(NULL, "ping"), "NULL emits is safe");
+}
+
 int main(void) {
     lvgl_fixture_init();
     test_one_way();
@@ -210,6 +238,7 @@ int main(void) {
     test_applying_guard();
     test_delete_cleanup();
     test_bind_count();
+    test_emits_contract();
     if (0 == g_fail) {
         printf("test_bind: ok\n");
         return 0;

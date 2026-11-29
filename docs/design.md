@@ -189,6 +189,10 @@ int shrewd_lv_view_bind_tab_bar(lv_obj_t *bar, shrewd_basic_reflect_ref_t *ref);
 组件生态是"**使用者怎么开发、怎么用组件**"的形式化定义。机制面与默认值已全部落定;
 调研依据与被堵死的路见 §7.8。
 
+> **声明式 emits**(§7.8)也做了:组件把「我会发什么事件」写成 `shrewd_lv_view_emits_t`
+> 表,`shrewd_lv_view_event_on()` **按名字订阅、名字不在表里直接 `NOT_FOUND`** ——
+> 签错事件名不再静默失效。`demo_gauge_emits` 是现成例子。
+>
 > **多包协作**也验过了:`examples/component-panels`(`demo-panels`)是**第二个**
 > 组件库,它的片段 `panel_summary` 里嵌着 `demo-components` 的片段 `demo_card`、
 > 用着它的控件 `demo_gauge`,而且 **ref(v-model)与槽越过包边界照样通**。两个库

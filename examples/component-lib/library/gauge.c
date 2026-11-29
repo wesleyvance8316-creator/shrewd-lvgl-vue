@@ -10,9 +10,19 @@
 
 uint32_t demo_gauge_event_value_changed;
 
+/* 声明式 emits(§7.8):名字是编译期常量,id 在 init 里填。 */
+static shrewd_lv_view_event_t g_events[1];
+shrewd_lv_view_emits_t demo_gauge_emits = {
+    .component = "demo_gauge",
+    .events = g_events,
+    .count = 1,
+};
+
 int demo_gauge_init(void) {
     if (0 == demo_gauge_event_value_changed) {
         demo_gauge_event_value_changed = lv_event_register_id();
+        g_events[0].name = "value_changed";
+        g_events[0].id = demo_gauge_event_value_changed;
     }
     return SHREWD_LV_VIEW_ERR_OK;
 }

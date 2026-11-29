@@ -458,6 +458,54 @@ int shrewd_lv_view_bind_prop(lv_obj_t *obj,
                              shrewd_basic_reflect_ref_t *ref,
                              uint32_t changed_event);
 
+/** 一行文本交给调用方(诊断/声明表共用)。 */
+typedef void (*shrewd_lv_view_trace_fn)(void *ctx, const char *line);
+
+/*
+ * ==========================================================================
+ * 组件的事件声明(design.md §7.8「声明式 emits」)
+ * ==========================================================================
+ *
+ * 控件的事件是 LVGL event + 运行时注册的 event id(§7.4)。但**光有 id 不够**:
+ * 用组件的人得翻源码才知道它会发什么。这里给组件一个**声明表**,于是
+ *
+ *   1. 事件在一处可枚举(文档与诊断都能读它);
+ *   2. **订阅时按名字,名字不在表里直接拒** —— 签错事件名不会再静默失效。
+ */
+
+/** 一条事件声明。@p id 是运行时 `lv_event_register_id()` 拿到的,故 init 时填。 */
+typedef struct shrewd_lv_view_event {
+    const char *name;
+    uint32_t id;
+} shrewd_lv_view_event_t;
+
+/** 一个组件发出的事件集。@p events 可写:id 要 init 时填。 */
+typedef struct shrewd_lv_view_emits {
+    const char *component;
+    shrewd_lv_view_event_t *events;
+    size_t count;
+} shrewd_lv_view_emits_t;
+
+/**
+ * 按名字取事件码。**没声明就返回 0**,不会给你一个"看着像"的事件。
+ */
+uint32_t shrewd_lv_view_event_id(const shrewd_lv_view_emits_t *emits, const char *name);
+
+/**
+ * 按名字订阅组件的事件。名字不在声明表里 → `SHREWD_LV_VIEW_ERR_NOT_FOUND`。
+ * @return 0 成功;非 0 失败。
+ */
+int shrewd_lv_view_event_on(lv_obj_t *obj,
+                            const shrewd_lv_view_emits_t *emits,
+                            const char *name,
+                            lv_event_cb_t cb,
+                            void *ctx);
+
+/** 把组件的事件声明打出来(诊断用,格式与 nav_dump 一致:一行一条)。 */
+void shrewd_lv_view_emits_dump(const shrewd_lv_view_emits_t *emits,
+                               shrewd_lv_view_trace_fn out,
+                               void *ctx);
+
 /*
  * ==========================================================================
  * 诊断(design.md §15)
@@ -466,9 +514,6 @@ int shrewd_lv_view_bind_prop(lv_obj_t *obj,
  * 嵌入式上不方便挂调试器,"现在在哪、还剩几个绑定"是最需要一眼看到的两件事。
  * 框架**不绑 stdio** —— 一行文本交给调用方,自己决定打到串口 / 日志 / 文件。
  */
-
-/** 一行文本交给调用方。 */
-typedef void (*shrewd_lv_view_trace_fn)(void *ctx, const char *line);
 
 /**
  * 把导航状态打出来:每个分支一段、模态一段,标出当前分支与栈顶。

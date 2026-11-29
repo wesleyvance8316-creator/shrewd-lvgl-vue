@@ -326,8 +326,36 @@ typedef void (*shrewd_lv_view_slot_fn)(lv_obj_t *slot, void *ctx);
 组件库是**普通 C 库**,打成 CMake 包 `find_package` 导入,**前缀用自己的,不占用
 `shrewd_`**。样板见 `examples/component-lib/`(`demo-components`)。
 
-> 控件作者的四个坑记在 `docs/design.md` §7.3;**带写回的 target 表不能是 `const`**
-> —— 写回挂的自定义事件 id 是运行时注册的。
+> 控件作者的四个坑记在 `docs/design.md` §7.3。
+
+### 8.1 声明式 emits
+
+组件把「我会发什么事件」写成一张表,于是**不用翻源码**就知道契约,而且
+**订阅时按名字,签错直接拒**:
+
+```c
+typedef struct { const char *name; uint32_t id; } shrewd_lv_view_event_t;
+typedef struct {
+    const char *component;
+    shrewd_lv_view_event_t *events;   /* 可写:id 是运行时注册的 */
+    size_t count;
+} shrewd_lv_view_emits_t;
+
+uint32_t shrewd_lv_view_event_id(const shrewd_lv_view_emits_t *, const char *name);
+int      shrewd_lv_view_event_on(lv_obj_t *, const shrewd_lv_view_emits_t *,
+                                 const char *name, lv_event_cb_t, void *ctx);
+void     shrewd_lv_view_emits_dump(const shrewd_lv_view_emits_t *,
+                                   shrewd_lv_view_trace_fn, void *ctx);
+```
+
+`event_id` 查不到返回 **0**,不给"看着像"的事件;`event_on` 查不到返回
+`SHREWD_LV_VIEW_ERR_NOT_FOUND`。
+
+```c
+shrewd_lv_view_event_on(gauge, &demo_gauge_emits, "value_changed", on_change, NULL);
+```
+
+`demo_gauge_emits` 就是 `demo-components` 里的现成例子。
 
 ---
 

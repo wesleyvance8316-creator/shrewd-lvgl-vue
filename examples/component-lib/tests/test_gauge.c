@@ -121,6 +121,36 @@ static void test_theme(void) {
           "the theme styled the custom widget");
 }
 
+/* --- 7. 声明式 emits:按名字订阅,签错就拒(§7.8)------------------- */
+
+static int g_events;
+
+static void on_changed_by_name(lv_event_t *e) {
+    (void)e;
+    g_events += 1;
+}
+
+static void test_emits(void) {
+    printf("test_emits\n");
+    check(0 != shrewd_lv_view_event_id(&demo_gauge_emits, "value_changed"),
+          "the declared event resolves");
+    check(0 == shrewd_lv_view_event_id(&demo_gauge_emits, "nope"),
+          "an undeclared name gives 0, not a look-alike");
+
+    lv_obj_t *g = demo_gauge_create(lv_screen_active());
+    check(SHREWD_LV_VIEW_ERR_NOT_FOUND
+              == shrewd_lv_view_event_on(g, &demo_gauge_emits, "nope", on_changed_by_name, NULL),
+          "subscribing to an undeclared event is refused");
+    check(SHREWD_LV_VIEW_ERR_OK
+              == shrewd_lv_view_event_on(
+                  g, &demo_gauge_emits, "value_changed", on_changed_by_name, NULL),
+          "subscribing by name works");
+
+    g_events = 0;
+    demo_gauge_set_value(g, 12);
+    check(1 == g_events, "the declared event actually fires");
+}
+
 int main(void) {
     lvgl_fixture_init();
     check(SHREWD_LV_VIEW_ERR_OK == demo_gauge_init(), "init registers the event id");
@@ -130,6 +160,7 @@ int main(void) {
     test_custom_event();
     test_binding();
     test_theme();
+    test_emits();
     test_instance_size();
     if (0 == g_fail) {
         printf("test_widget: ok\n");

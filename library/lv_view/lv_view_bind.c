@@ -351,3 +351,53 @@ int shrewd_lv_view_bind_prop(lv_obj_t *obj,
     target.ctx = (void *)(uintptr_t)id;
     return shrewd_lv_view_bind(obj, &target, ref);
 }
+
+/* --- 组件的事件声明(design.md §7.8 声明式 emits)--------------------- */
+
+uint32_t shrewd_lv_view_event_id(const shrewd_lv_view_emits_t *emits, const char *name) {
+    if ((NULL == emits) || (NULL == name) || (NULL == emits->events)) {
+        return 0;
+    }
+    for (size_t i = 0; i < emits->count; ++i) {
+        if ((NULL != emits->events[i].name) && (0 == strcmp(emits->events[i].name, name))) {
+            return emits->events[i].id;
+        }
+    }
+    return 0; /* 没声明就是 0 —— 不给"看着像"的事件 */
+}
+
+int shrewd_lv_view_event_on(lv_obj_t *obj,
+                            const shrewd_lv_view_emits_t *emits,
+                            const char *name,
+                            lv_event_cb_t cb,
+                            void *ctx) {
+    if ((NULL == obj) || (NULL == cb)) {
+        return SHREWD_LV_VIEW_ERR_ARG_INVALID;
+    }
+    uint32_t id = shrewd_lv_view_event_id(emits, name);
+    if (0 == id) {
+        return SHREWD_LV_VIEW_ERR_NOT_FOUND; /* 组件没声明这个事件 */
+    }
+    (void)lv_obj_add_event_cb(obj, cb, id, ctx);
+    return SHREWD_LV_VIEW_ERR_OK;
+}
+
+void shrewd_lv_view_emits_dump(const shrewd_lv_view_emits_t *emits,
+                               shrewd_lv_view_trace_fn out,
+                               void *ctx) {
+    char line[128];
+    if ((NULL == emits) || (NULL == out)) {
+        return;
+    }
+    (void)snprintf(
+        line, sizeof(line), "emits %s:", (NULL != emits->component) ? emits->component : "?");
+    out(ctx, line);
+    for (size_t i = 0; i < emits->count; ++i) {
+        (void)snprintf(line,
+                       sizeof(line),
+                       "  %-22s id=%u",
+                       (NULL != emits->events[i].name) ? emits->events[i].name : "?",
+                       (unsigned)emits->events[i].id);
+        out(ctx, line);
+    }
+}
