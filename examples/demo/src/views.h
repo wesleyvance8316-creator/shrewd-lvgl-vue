@@ -9,6 +9,7 @@
 #define DEMO_VIEWS_H
 
 #include "devices.h"
+#include "panel/summary.h"
 #include "shrewd-lv-view/view.h"
 
 /** 设备列表(分支 0):虚拟化列表,点一行进详情。 */
@@ -39,6 +40,7 @@ typedef struct {
     shrewd_lv_view_nav_t *nav;
     shrewd_basic_reflect_ref_t volume;
     int32_t volume_val;
+    panel_summary_t summary; /**< 另一个组件库的产物 */
 } demo_settings_page_t;
 
 void demo_home_init(demo_home_page_t *p, shrewd_lv_view_nav_t *nav, shrewd_lv_view_page_t *detail);

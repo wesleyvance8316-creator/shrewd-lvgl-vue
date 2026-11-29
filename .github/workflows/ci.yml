@@ -65,6 +65,16 @@ jobs:
           cmake --install examples/component-lib/build --prefix build/prefix
           ctest --test-dir examples/component-lib/build --output-on-failure
 
+      # 第二个组件库:演示"多个组件库怎么协作" —— 各自独立包、本库依赖前一个、
+      # 片段嵌片段、用对方的控件、ref 与槽越过包边界。
+      - name: Build and test the second component library
+        run: |
+          cmake -S examples/component-panels -B examples/component-panels/build \
+                -DCMAKE_PREFIX_PATH=${{ env.PREFIX }}
+          cmake --build examples/component-panels/build -j
+          cmake --install examples/component-panels/build --prefix build/prefix
+          ctest --test-dir examples/component-panels/build --output-on-failure
+
       # 原型是"框架怎么被消费"的活样本:它靠 find_package 拿框架和组件库,
       # 跑通就等于端到端验了整条安装链。
       - name: Build and run the prototype

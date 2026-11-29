@@ -189,6 +189,12 @@ int shrewd_lv_view_bind_tab_bar(lv_obj_t *bar, shrewd_basic_reflect_ref_t *ref);
 组件生态是"**使用者怎么开发、怎么用组件**"的形式化定义。机制面与默认值已全部落定;
 调研依据与被堵死的路见 §7.8。
 
+> **多包协作**也验过了:`examples/component-panels`(`demo-panels`)是**第二个**
+> 组件库,它的片段 `panel_summary` 里嵌着 `demo-components` 的片段 `demo_card`、
+> 用着它的控件 `demo_gauge`,而且 **ref(v-model)与槽越过包边界照样通**。两个库
+> 各自是独立 CMake 包、各用各的前缀(`panel_` / `demo_`),本库 `find_package`
+> 依赖前一个;**主题各装一层**(`lv_theme_set_parent` 接在当前主题之上),谁也不盖谁。
+>
 > **已落地**:`shrewd_lv_view_slot_fn`(§7.5 框架唯一提供的东西)、
 > `shrewd_lv_view_bind_prop`(§7.4:**任意 LVGL property 都能绑,带类型校验** ——
 > ref 宽度与属性类型不一致直接拒)、`shrewd_lv_view_target_t` 加了 `void *ctx`

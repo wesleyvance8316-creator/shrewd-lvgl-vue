@@ -15,6 +15,7 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 
 find_package(shrewd-lv-view CONFIG REQUIRED)
 find_package(demo-components CONFIG REQUIRED)
+find_package(demo-panels CONFIG REQUIRED)
 
 # SDL2 只有这个 demo 要,框架不要 —— 所以走 pkg-config,不进框架的依赖链。
 find_package(PkgConfig REQUIRED)
@@ -31,5 +32,6 @@ target_include_directories(demo PRIVATE src ${SDL2_INCLUDE_DIRS})
 target_link_libraries(demo PRIVATE
         shrewd-lv-view::shrewd-lv-view
         demo-components::demo-components
+        demo-panels::demo-panels
         ${SDL2_LIBRARIES})
 target_compile_options(demo PRIVATE ${SDL2_CFLAGS_OTHER})

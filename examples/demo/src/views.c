@@ -225,8 +225,12 @@ static int settings_create(shrewd_lv_view_page_t *base, lv_obj_t *container, con
     lv_slider_set_range(slider, 0, 100);
     (void)shrewd_lv_view_bind_slider_value(slider, &p->volume);
 
+    /* 另一个组件库的产物:里面嵌着 demo-components 的卡片与控件。 */
+    (void)panel_summary_create(&p->summary, p->base.root, "volume", &p->volume, NULL, NULL);
+    lv_obj_align(p->summary.root, LV_ALIGN_TOP_LEFT, 0, 88);
+
     lv_obj_t *btn = lv_button_create(p->base.root);
-    lv_obj_align(btn, LV_ALIGN_TOP_LEFT, 0, 56);
+    lv_obj_align(btn, LV_ALIGN_TOP_LEFT, 0, 200);
     lv_obj_t *btn_label = lv_label_create(btn);
     lv_label_set_text(btn_label, "回到设备");
     lv_obj_center(btn_label);

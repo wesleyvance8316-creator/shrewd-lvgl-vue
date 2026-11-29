@@ -1,0 +1,11 @@
+@PACKAGE_INIT@
+
+# demo-panels 的公开头里出现了 demo-components 的类型(demo_card_t),
+# 所以它必须一起交给消费者 —— 分包不等于把依赖藏起来。
+include(CMakeFindDependencyMacro)
+find_dependency(demo-components)
+find_dependency(shrewd-lv-view)
+
+include("${CMAKE_CURRENT_LIST_DIR}/demo-panels-targets.cmake")
+
+check_required_components(demo-panels)
