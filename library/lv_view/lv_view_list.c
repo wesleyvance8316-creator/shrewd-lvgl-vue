@@ -48,34 +48,56 @@ static shrewd_lv_view_list_slot_t *list_find(shrewd_lv_view_list_binding_t *b, u
     return NULL;
 }
 
-static void slot_release(shrewd_lv_view_list_slot_t *slot, const shrewd_lv_view_list_desc_t *desc) {
+/**
+ * 还掉一格:**先 teardown 再释放实例**。
+ * 之前只在对账那条路上调 teardown,容器删除 / 外部删除那两条都漏了 ——
+ * 每行的资源就这么跟着实例一起没了下落。
+ */
+static void slot_release(shrewd_lv_view_list_binding_t *b, shrewd_lv_view_list_slot_t *slot) {
+    /* teardown **每次都调**(即使 instance_size == 0 没有实例)—— 它是
+       "拆子项前的收尾",不只是释放实例的钩子。 */
+    if (NULL != b->desc->teardown) {
+        b->desc->teardown(b->ctx, slot->instance);
+    }
     if (NULL != slot->instance) {
         void *p = slot->instance;
         (void)shrewd_basic_platform_free(&p);
         slot->instance = NULL;
     }
     slot->child = NULL;
-    (void)desc;
 }
 
 static int list_add(shrewd_lv_view_list_binding_t *b,
                     uint32_t key,
                     lv_obj_t *child,
                     void *instance) {
-    if (b->count >= b->capacity) {
-        size_t cap = (0 == b->capacity) ? LIST_MIN_CAPACITY : b->capacity * 2;
-        void *slot = NULL;
-        int status = shrewd_basic_platform_realloc(&slot, b->slots, cap * sizeof(*b->slots));
-        if (SHREWD_BASIC_ERR_OK != status) {
-            return status;
+    /*
+     * **先复用死槽**。只往后追加的话,虚拟化列表滚一遍就攒下几万个空壳,
+     * 查找还得扫完整段历史(§15)。
+     */
+    size_t at = b->count;
+    for (size_t i = 0; i < b->count; ++i) {
+        if (NULL == b->slots[i].child) {
+            at = i;
+            break;
         }
-        b->slots = (shrewd_lv_view_list_slot_t *)slot;
-        b->capacity = cap;
     }
-    b->slots[b->count].key = key;
-    b->slots[b->count].child = child;
-    b->slots[b->count].instance = instance;
-    b->count += 1;
+    if (at == b->count) {
+        if (b->count >= b->capacity) {
+            size_t cap = (0 == b->capacity) ? LIST_MIN_CAPACITY : b->capacity * 2;
+            void *slot = NULL;
+            int status = shrewd_basic_platform_realloc(&slot, b->slots, cap * sizeof(*b->slots));
+            if (SHREWD_BASIC_ERR_OK != status) {
+                return status;
+            }
+            b->slots = (shrewd_lv_view_list_slot_t *)slot;
+            b->capacity = cap;
+        }
+        b->count += 1;
+    }
+    b->slots[at].key = key;
+    b->slots[at].child = child;
+    b->slots[at].instance = instance;
     return SHREWD_LV_VIEW_ERR_OK;
 }
 
@@ -92,7 +114,7 @@ static void list_child_delete(lv_event_t *e) {
     lv_obj_t *child = (lv_obj_t *)lv_event_get_current_target(e);
     for (size_t i = 0; i < b->count; ++i) {
         if (b->slots[i].child == child) {
-            slot_release(&b->slots[i], b->desc);
+            slot_release(b, &b->slots[i]);
         }
     }
 }
@@ -114,7 +136,7 @@ static void list_binding_delete(lv_event_t *e) {
     }
     /* 子项随容器一起被 LVGL 删掉;这里释放框架持有的实例。 */
     for (size_t i = 0; i < b->count; ++i) {
-        slot_release(&b->slots[i], b->desc);
+        slot_release(b, &b->slots[i]);
     }
     void *scratch = b->slots;
     void *self = b;
@@ -250,11 +272,9 @@ static void list_reconcile(shrewd_lv_view_list_binding_t *b,
         if (0 != list_key_in_window(b, list, b->slots[i].key, first, last)) {
             continue;
         }
-        if (NULL != b->desc->teardown) {
-            b->desc->teardown(b->ctx, b->slots[i].instance);
-        }
+        /* teardown 由 slot_release 统一负责(容器删除/外部删除也走它)。 */
+        slot_release(b, &b->slots[i]);
         lv_obj_delete(child);
-        slot_release(&b->slots[i], b->desc);
     }
 
     /* 3. 定位。不虚拟化:挪到目标索引,不重建(design.md §10.4);
@@ -298,6 +318,18 @@ static void list_scroll(lv_event_t *e) {
     list_apply(b);
 }
 
+/**
+ * 把这条绑定挂在容器上的钩子全摘掉 —— 失败路径用,免得留下指向已释放 b 的回调。
+ */
+static void list_unhook(lv_obj_t *container, shrewd_lv_view_list_binding_t *b) {
+    (void)lv_obj_remove_event_cb_with_user_data(container, list_binding_delete, b);
+    (void)lv_obj_remove_event_cb_with_user_data(container, list_scroll, b);
+    if (NULL != b->spacer) {
+        lv_obj_delete(b->spacer);
+        b->spacer = NULL;
+    }
+}
+
 int shrewd_lv_view_bind_list(lv_obj_t *container,
                              shrewd_basic_reflect_ref_t *source,
                              const shrewd_lv_view_list_desc_t *desc,
@@ -329,6 +361,8 @@ int shrewd_lv_view_bind_list(lv_obj_t *container,
             (void)shrewd_basic_platform_free(&self);
             return SHREWD_LV_VIEW_ERR_MEM_NOMEM;
         }
+        /* 从这往下的失败路径都要**先把钩子摘掉再释放 b** —— 否则容器以后
+           被删时会拿着已释放的 b 去跑回调(use-after-free)。 */
         lv_obj_set_pos(b->spacer, 0, 0);
         lv_obj_set_size(b->spacer, 1, 0);
         lv_obj_set_style_bg_opa(b->spacer, LV_OPA_TRANSP, 0);
@@ -339,12 +373,14 @@ int shrewd_lv_view_bind_list(lv_obj_t *container,
 
     /* 先挂清理再建 effect:effect_init 立刻跑一次,中途失败仍可自清。 */
     if (NULL == lv_obj_add_event_cb(container, list_binding_delete, LV_EVENT_DELETE, b)) {
+        list_unhook(container, b);
         slot = b;
         (void)shrewd_basic_platform_free(&slot);
         return SHREWD_LV_VIEW_ERR_MEM_NOMEM;
     }
     status = shrewd_basic_reflect_effect_init(&b->effect, list_apply, b);
     if (SHREWD_BASIC_ERR_OK != status) {
+        list_unhook(container, b);
         slot = b;
         (void)shrewd_basic_platform_free(&slot);
         return status;

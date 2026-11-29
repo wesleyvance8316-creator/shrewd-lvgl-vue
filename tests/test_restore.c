@@ -183,11 +183,49 @@ static void test_corrupt_snapshot(void) {
     free(buf);
 }
 
+/* --- 恢复完要 publish:壳的标题得跟上(§15 修正)------------------- */
+
+static void test_restore_publishes(void) {
+    printf("test_restore_publishes\n");
+    shrewd_lv_view_nav_t nav;
+    check(SHREWD_LV_VIEW_ERR_OK
+              == shrewd_lv_view_nav_init(&nav, lv_screen_active(), lv_layer_top(), 0),
+          "nav_init");
+    /* 先存一版 [settings, detail] */
+    static test_page_t a;
+    static test_page_t b;
+    page_init(&a, &g_desc_settings);
+    page_init(&b, &g_desc_detail);
+    check(SHREWD_LV_VIEW_ERR_OK == shrewd_lv_view_nav_push(&nav, &a.base, NULL), "push a");
+    check(SHREWD_LV_VIEW_ERR_OK == shrewd_lv_view_nav_push(&nav, &b.base, NULL), "push b");
+    size_t need = 0;
+    check(SHREWD_LV_VIEW_ERR_OK == shrewd_lv_view_nav_save_size(&nav, &need), "save_size");
+    static unsigned char buf[512];
+    check(SHREWD_LV_VIEW_ERR_OK == shrewd_lv_view_nav_save(&nav, buf, need), "save");
+
+    /* 起一个新的 nav,先停在一个别的页面上 */
+    shrewd_lv_view_nav_t nav2;
+    check(SHREWD_LV_VIEW_ERR_OK
+              == shrewd_lv_view_nav_init(&nav2, lv_screen_active(), lv_layer_top(), 0),
+          "nav_init 2");
+    static test_page_t other;
+    page_init(&other, &g_desc_home);
+    (void)shrewd_lv_view_nav_register(&nav2, &a.base);
+    (void)shrewd_lv_view_nav_register(&nav2, &b.base);
+    check(SHREWD_LV_VIEW_ERR_OK == shrewd_lv_view_nav_push(&nav2, &other.base, NULL), "push other");
+    check(0 == strcmp(g_desc_home.name, nav2.current_name_buf), "title tracks the push");
+
+    check(SHREWD_LV_VIEW_ERR_OK == shrewd_lv_view_nav_restore(&nav2, buf, need), "restore");
+    check(0 == strcmp(g_desc_detail.name, nav2.current_name_buf),
+          "the title is republished after restore");
+}
+
 int main(void) {
     lvgl_fixture_init();
     test_round_trip();
     test_unknown_page();
     test_corrupt_snapshot();
+    test_restore_publishes();
     if (0 == g_fail) {
         printf("test_restore: ok\n");
         return 0;

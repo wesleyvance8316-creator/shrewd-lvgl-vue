@@ -366,6 +366,65 @@ static void test_nav_dump(void) {
     shrewd_lv_view_nav_dump(&nav, NULL, NULL); /* NULL 回调不是崩 */
 }
 
+/* --- 7. 失败的 push 不许把栈弄坏(§15 修正)------------------------- */
+
+static int test_create_fail(shrewd_lv_view_page_t *p, lv_obj_t *container, const void *params) {
+    (void)p;
+    (void)container;
+    (void)params;
+    return SHREWD_LV_VIEW_ERR_MEM_NOMEM;
+}
+
+static const shrewd_lv_view_page_desc_t g_desc_fail = {
+    .name = "fail",
+    .param_type = NULL,
+    .release = SHREWD_LV_VIEW_RELEASE_DESTROY_ON_EXIT,
+    .create = test_create_fail,
+};
+
+static void test_failed_push_keeps_stack(void) {
+    printf("test_failed_push_keeps_stack\n");
+    shrewd_lv_view_nav_t nav;
+    check(SHREWD_LV_VIEW_ERR_OK
+              == shrewd_lv_view_nav_init(&nav, lv_screen_active(), lv_layer_top(), 0),
+          "nav_init");
+    test_page_t home;
+    page_init(&home, &g_desc);
+    check(SHREWD_LV_VIEW_ERR_OK == shrewd_lv_view_nav_push(&nav, &home.base, NULL), "push home");
+    size_t before = shrewd_lv_view_nav_depth(&nav);
+
+    test_page_t bad;
+    memset(&bad, 0, sizeof(bad));
+    bad.base.desc = &g_desc_fail;
+    check(SHREWD_LV_VIEW_ERR_OK != shrewd_lv_view_nav_push(&nav, &bad.base, NULL),
+          "a failing create is reported");
+    check(before == shrewd_lv_view_nav_depth(&nav), "the stack is unchanged");
+    check(&home.base == shrewd_lv_view_nav_top(&nav), "still on the page we were on");
+    check(1 == home.enter_calls, "the previous page was not exited again");
+}
+
+/* --- 8. 出栈即销毁:RESIDENT 的树也不能留(§15 修正)---------------- */
+
+static void test_pop_destroys_resident(void) {
+    printf("test_pop_destroys_resident\n");
+    shrewd_lv_view_nav_t nav;
+    check(SHREWD_LV_VIEW_ERR_OK
+              == shrewd_lv_view_nav_init(&nav, lv_screen_active(), lv_layer_top(), 0),
+          "nav_init");
+    test_page_t root;
+    test_page_t resident;
+    page_init(&root, &g_desc);
+    page_init(&resident, &g_desc_resident);
+    check(SHREWD_LV_VIEW_ERR_OK == shrewd_lv_view_nav_push(&nav, &root.base, NULL), "push root");
+    check(SHREWD_LV_VIEW_ERR_OK == shrewd_lv_view_nav_push(&nav, &resident.base, NULL),
+          "push resident");
+    check(0 == resident.destroy_calls, "still mounted");
+
+    check(SHREWD_LV_VIEW_ERR_OK == shrewd_lv_view_nav_pop(&nav), "pop");
+    /* 策略只管"被盖住";条目真走了,树就得还掉,否则永远挂在 host 上。 */
+    check(1 == resident.destroy_calls, "the tree is destroyed when the entry leaves");
+}
+
 int main(void) {
     lvgl_fixture_init();
     test_four_stages();
@@ -375,6 +434,8 @@ int main(void) {
     test_stack_limit();
     test_guard_results();
     test_nav_dump();
+    test_failed_push_keeps_stack();
+    test_pop_destroys_resident();
     if (0 == g_fail) {
         printf("test_nav: ok\n");
         return 0;

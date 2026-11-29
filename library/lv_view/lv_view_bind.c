@@ -101,6 +101,11 @@ int shrewd_lv_view_bind(void *obj,
     }
     status = shrewd_basic_reflect_effect_init(&b->effect, binding_apply, b);
     if (SHREWD_BASIC_ERR_OK != status) {
+        /*
+         * 钩子已经挂在 widget 上了 —— **先摘掉再释放**,否则以后删 widget 会
+         * 拿着已释放的 b 去跑 binding_delete(use-after-free)。
+         */
+        (void)lv_obj_remove_event_cb_with_user_data((lv_obj_t *)obj, binding_delete, b);
         (void)shrewd_basic_platform_free(&b->scratch);
         slot = b;
         (void)shrewd_basic_platform_free(&slot);
@@ -128,6 +133,9 @@ static const shrewd_lv_view_target_t g_label_text = {
 };
 
 int shrewd_lv_view_bind_label_text(lv_obj_t *obj, shrewd_basic_reflect_ref_t *ref) {
+    if ((NULL == ref) || (0 == ref->size)) {
+        return SHREWD_LV_VIEW_ERR_ARG_INVALID;
+    }
     return shrewd_lv_view_bind(obj, &g_label_text, ref);
 }
 
@@ -153,6 +161,9 @@ static const shrewd_lv_view_target_t g_slider_value = {
 };
 
 int shrewd_lv_view_bind_slider_value(lv_obj_t *obj, shrewd_basic_reflect_ref_t *ref) {
+    if ((NULL == ref) || (sizeof(int32_t) != ref->size)) {
+        return SHREWD_LV_VIEW_ERR_ARG_INVALID; /* 宽度不对就别进 setter */
+    }
     return shrewd_lv_view_bind(obj, &g_slider_value, ref);
 }
 
@@ -181,6 +192,9 @@ static const shrewd_lv_view_target_t g_textarea_text = {
 };
 
 int shrewd_lv_view_bind_textarea_text(lv_obj_t *obj, shrewd_basic_reflect_ref_t *ref) {
+    if ((NULL == ref) || (0 == ref->size)) {
+        return SHREWD_LV_VIEW_ERR_ARG_INVALID;
+    }
     return shrewd_lv_view_bind(obj, &g_textarea_text, ref);
 }
 

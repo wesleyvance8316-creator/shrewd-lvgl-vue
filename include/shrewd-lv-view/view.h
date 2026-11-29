@@ -152,6 +152,12 @@ typedef struct shrewd_lv_view_nav_entry {
     uint32_t seq; /**< 区分同页面多次出现(§6.11 Q4) */
     uint64_t entered_at;
     int built; /**< widget 树是否已建 */
+    /**
+     * **这一层自己的 widget 树**。同一个 page 实例可以同时出现在栈里两次
+     * (递归 a→b→c→a),而 `page->root` 只有一个 —— 所以树记在条目上,
+     * 免得后来的 create() 覆盖掉先来的,销毁时也只拆自己那棵。
+     */
+    lv_obj_t *root;
 } shrewd_lv_view_nav_entry_t;
 
 /** 一个栈:分支或模态各一份。 */
@@ -218,12 +224,6 @@ void shrewd_lv_view_nav_dispose(shrewd_lv_view_nav_t *nav);
 void shrewd_lv_view_nav_set_guard(shrewd_lv_view_nav_t *nav,
                                   shrewd_lv_view_guard_fn guard,
                                   void *ctx);
-
-/**
- * 登记页面,让 `name -> 实例` 可查。**恢复要用** —— 快照里只有 name,
- * 必须能找回实例。push 会顺带登记;启动时把所有可恢复的页面登记一次即可。
- */
-int shrewd_lv_view_nav_register(shrewd_lv_view_nav_t *nav, shrewd_lv_view_page_t *page);
 
 /**
  * 切换当前分支(不产生历史,architecture.md §6.9)。

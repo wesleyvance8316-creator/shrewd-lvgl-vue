@@ -29,9 +29,14 @@ static void entry_destroy(shrewd_lv_view_nav_entry_t *e) {
     if (NULL != e->page->desc->destroy) {
         e->page->desc->destroy(e->page);
     }
-    if (NULL != e->page->root) {
-        lv_obj_delete(e->page->root);
-        e->page->root = NULL;
+    /* 拆**自己那棵**。同一 page 实例可能同时有两层在栈里,`page->root`
+       只指向活动的那棵 —— 所以树记在条目上,不能拿 page->root 去删。 */
+    if (NULL != e->root) {
+        if (e->page->root == e->root) {
+            e->page->root = NULL;
+        }
+        lv_obj_delete(e->root);
+        e->root = NULL;
     }
     e->built = 0;
 }
@@ -47,6 +52,10 @@ static int entry_activate(lv_obj_t *host, shrewd_lv_view_nav_entry_t *e) {
             return status;
         }
         e->built = 1;
+        e->root = e->page->root; /* 树归这一层,不再共用 page->root */
+    }
+    if (NULL != e->root) {
+        lv_obj_set_hidden(e->root, false); /* 从缓存里回来要露出来 */
     }
     if (NULL != e->page->desc->enter) {
         return e->page->desc->enter(e->page);
@@ -54,13 +63,20 @@ static int entry_activate(lv_obj_t *host, shrewd_lv_view_nav_entry_t *e) {
     return SHREWD_LV_VIEW_ERR_OK;
 }
 
-/** 让条目失活,并按释放策略决定要不要销毁 widget 树。 */
+/**
+ * 让条目失活,并按释放策略决定要不要销毁 widget 树。
+ *
+ * 策略管的是**被盖住**那一下(§6.5);条目**出栈**时一律销毁,见 nav_pop。
+ * 留下来的树要**藏起来** —— 否则被盖住的 RESIDENT/CACHE 页还看得见、还点得到。
+ */
 static void entry_deactivate(shrewd_lv_view_nav_entry_t *e) {
     if (NULL != e->page->desc->exit) {
         e->page->desc->exit(e->page);
     }
     if (SHREWD_LV_VIEW_RELEASE_DESTROY_ON_EXIT == e->page->desc->release) {
         entry_destroy(e);
+    } else if (NULL != e->root) {
+        lv_obj_set_hidden(e->root, true);
     }
 }
 
@@ -85,44 +101,60 @@ static void entry_discard(shrewd_lv_view_nav_entry_t *e) {
     entry_free_params(e);
 }
 
-/** 缓存预算:RELEASE_CACHE 最多留 cache_count 个已建的,超出按最久未激活淘汰。 */
+static shrewd_lv_view_nav_entry_t *stack_top(shrewd_lv_view_nav_stack_t *stack);
+static shrewd_lv_view_nav_stack_t *nav_active(shrewd_lv_view_nav_t *nav);
+
+/**
+ * 缓存预算:RELEASE_CACHE 最多留 `cache_count` 个已建的,超出按最久未激活淘汰。
+ *
+ * 两处按 §15 修正:
+ *   - 预算是**按 desc 算**的 —— 一个 desc 有 cache_count=1 就只留一个已建的,
+ *     不管别的条目;RESIDENT/DESTROY_ON_EXIT 的条目不参与算术,也不会被拆;
+ *   - **不动当前栈顶** —— 否则会把用户正在看的那页的 widget 树拆掉。
+ */
 static void enforce_cache(shrewd_lv_view_nav_t *nav) {
-    size_t budget = 0;
-    size_t built = 0;
     shrewd_lv_view_nav_stack_t *stacks[SHREWD_LV_VIEW_NAV_BRANCHES + 1];
     size_t nstacks = 0;
     for (size_t i = 0; i < nav->branch_count; ++i) {
         stacks[nstacks++] = &nav->branches[i];
     }
     stacks[nstacks++] = &nav->modal;
-    for (size_t s = 0; s < nstacks; ++s) {
-        for (size_t i = 0; i < stacks[s]->count; ++i) {
-            shrewd_lv_view_nav_entry_t *e = &stacks[s]->entries[i];
-            if (0 == e->built) {
-                continue;
-            }
-            built += 1;
-            if (SHREWD_LV_VIEW_RELEASE_CACHE == e->page->desc->release) {
-                budget += e->page->desc->cache_count;
-            }
-        }
-    }
-    while (built > budget) {
-        shrewd_lv_view_nav_entry_t *oldest = NULL;
+
+    shrewd_lv_view_nav_entry_t *active = stack_top(nav_active(nav));
+
+    for (;;) {
+        shrewd_lv_view_nav_entry_t *victim = NULL;
         for (size_t s = 0; s < nstacks; ++s) {
             for (size_t i = 0; i < stacks[s]->count; ++i) {
                 shrewd_lv_view_nav_entry_t *e = &stacks[s]->entries[i];
-                if ((0 != e->built) && (SHREWD_LV_VIEW_RELEASE_CACHE == e->page->desc->release)
-                    && ((NULL == oldest) || (e->entered_at < oldest->entered_at))) {
-                    oldest = e;
+                if ((0 == e->built) || (e == active)) {
+                    continue;
+                }
+                if (SHREWD_LV_VIEW_RELEASE_CACHE != e->page->desc->release) {
+                    continue;
+                }
+                /* 这个 desc 现在有几个已建的? */
+                size_t live = 0;
+                for (size_t t = 0; t < nstacks; ++t) {
+                    for (size_t j = 0; j < stacks[t]->count; ++j) {
+                        shrewd_lv_view_nav_entry_t *o = &stacks[t]->entries[j];
+                        if ((0 != o->built) && (o->page->desc == e->page->desc)) {
+                            live += 1;
+                        }
+                    }
+                }
+                if (live <= e->page->desc->cache_count) {
+                    continue;
+                }
+                if ((NULL == victim) || (e->entered_at < victim->entered_at)) {
+                    victim = e;
                 }
             }
         }
-        if (NULL == oldest) {
+        if (NULL == victim) {
             break;
         }
-        entry_destroy(oldest);
-        built -= 1;
+        entry_destroy(victim);
     }
 }
 
@@ -134,7 +166,14 @@ static int stack_reserve(shrewd_lv_view_nav_stack_t *stack, size_t want) {
     }
     size_t cap = (0 == stack->capacity) ? NAV_MIN_CAPACITY : stack->capacity;
     while (cap < want) {
+        /* 倍增溢出:快照里的坏 count 会让这里绕回 0 死循环(32 位尤其)。 */
+        if (cap > (SIZE_MAX / 2u)) {
+            return SHREWD_LV_VIEW_ERR_FULL;
+        }
         cap *= 2;
+    }
+    if (cap > (SIZE_MAX / sizeof(*stack->entries))) {
+        return SHREWD_LV_VIEW_ERR_FULL;
     }
     void *slot = NULL;
     int status
@@ -160,13 +199,22 @@ static lv_obj_t *nav_active_host(shrewd_lv_view_nav_t *nav) {
     return (0 < nav->modal.count) ? nav->modal_host : nav->host;
 }
 
-/** 清空一个栈:逐个失活 + 按策略销毁 + 释放参数副本。 */
+/**
+ * 清空一个栈。
+ *
+ * **只有当前顶层走 exit** —— 其余的早在被盖住那会儿就 exit 过了,再跑一遍就
+ * 是"一次多了一次"(§6.2 的不变式)。它们直接 `entry_discard`。
+ */
 static void stack_clear(shrewd_lv_view_nav_stack_t *stack) {
+    int top_is_active = 1;
     while (0 < stack->count) {
         shrewd_lv_view_nav_entry_t *top = stack_top(stack);
-        entry_deactivate(top);
-        entry_free_params(top);
         stack->count -= 1;
+        if (0 != top_is_active) {
+            top_is_active = 0;
+            entry_deactivate(top); /* 只有栈顶是活动页,它才该走 exit */
+        }
+        entry_discard(top);
     }
 }
 
@@ -232,21 +280,31 @@ static int stack_push(shrewd_lv_view_nav_t *nav,
     shrewd_lv_view_nav_entry_t *e = &stack->entries[stack->count];
     memset(e, 0, sizeof(*e));
     e->page = page;
-    e->seq = nav->next_seq;
-    nav->next_seq += 1;
     e->entered_at = (uint64_t)lv_tick_get();
     int status = params_copy(page->desc, params, &e->params, &e->params_size);
     if (SHREWD_LV_VIEW_ERR_OK != status) {
+        memset(e, 0, sizeof(*e)); /* 没提交就别留半截 */
+        return status;
+    }
+    /*
+     * **先激活、成功了才提交**。反过来的话,create() 一失败栈里就留下一个
+     * 死条目,后面 save/pop/dispose 都会去读它。
+     */
+    status = entry_activate(host, e);
+    if (SHREWD_LV_VIEW_ERR_OK != status) {
+        entry_free_params(e);
+        memset(e, 0, sizeof(*e));
         return status;
     }
     shrewd_lv_view_nav_entry_t *prev = stack_top(stack);
     if (NULL != prev) {
         entry_deactivate(prev);
     }
+    e->seq = nav->next_seq;
+    nav->next_seq += 1;
     stack->count += 1;
-    status = entry_activate(host, e);
     nav_publish(nav);
-    return status;
+    return SHREWD_LV_VIEW_ERR_OK;
 }
 
 /* --- 生命周期 -------------------------------------------------------- */
@@ -279,13 +337,16 @@ static void nav_publish(shrewd_lv_view_nav_t *nav) {
     const char *name = ((NULL != top) && (NULL != top->desc) && (NULL != top->desc->name))
                            ? top->desc->name
                            : "";
-    (void)memset(nav->current_name_buf, 0, sizeof(nav->current_name_buf));
-    (void)strncpy(nav->current_name_buf, name, sizeof(nav->current_name_buf) - 1);
-    (void)shrewd_basic_reflect_ref_set(
-        &nav->current_name, nav->current_name_buf, sizeof(nav->current_name_buf));
-    nav->current_branch_val = (uint32_t)nav->current;
-    (void)shrewd_basic_reflect_ref_set(
-        &nav->current_branch, &nav->current_branch_val, sizeof(nav->current_branch_val));
+    /* 先落一个局部缓冲,再交给 ref_set —— 拿槽位当源会变成 memcpy(x, x, n),
+       重叠拷贝是 UB(§15)。 */
+    char name_buf[sizeof(nav->current_name_buf)];
+    (void)memset(name_buf, 0, sizeof(name_buf));
+    (void)strncpy(name_buf, name, sizeof(name_buf) - 1);
+    (void)shrewd_basic_reflect_ref_set(&nav->current_name, name_buf, sizeof(name_buf));
+    (void)memcpy(nav->current_name_buf, name_buf, sizeof(name_buf));
+    uint32_t branch_val = (uint32_t)nav->current;
+    (void)shrewd_basic_reflect_ref_set(&nav->current_branch, &branch_val, sizeof(branch_val));
+    nav->current_branch_val = branch_val;
 }
 
 void shrewd_lv_view_nav_dispose(shrewd_lv_view_nav_t *nav) {
@@ -476,6 +537,11 @@ int shrewd_lv_view_nav_pop(shrewd_lv_view_nav_t *nav) {
         return SHREWD_LV_VIEW_ERR_OK;
     }
     entry_deactivate(top);
+    /*
+     * **出栈即销毁**。释放策略管的是"被盖住"那一下(§6.5);条目真走了,
+     * 树就不能留 —— 否则 RESIDENT/CACHE 的树永远挂在 host 上、再也够不着。
+     */
+    entry_destroy(top);
     entry_free_params(top);
     stack->count -= 1;
     shrewd_lv_view_nav_entry_t *now = stack_top(stack);
@@ -569,33 +635,40 @@ int shrewd_lv_view_nav_replace(shrewd_lv_view_nav_t *nav,
     if (NULL == top) {
         return stack_push(nav, stack, nav_active_host(nav), page, params);
     }
-    if (top->page == page) {
-        void *copy = NULL;
-        size_t size = 0;
-        int status = params_copy(page->desc, params, &copy, &size);
-        if (SHREWD_LV_VIEW_ERR_OK != status) {
-            return status;
-        }
-        entry_free_params(top);
-        top->params = copy;
-        top->params_size = size;
-        return SHREWD_LV_VIEW_ERR_OK;
-    }
+    /*
+     * 同名页也**整层重建** —— 只换 params 的话,界面还显示旧内容,而快照已经
+     * 存了新参数,两边对不上(§15)。
+     *
+     * 顺序:先把旧的整层收掉(同名页尤其必须先拆,否则新 create() 会把
+     * `page->root` 抢走),再建新的;**建不好就把这层弹掉**,栈保持一致 ——
+     * 不留半截条目。
+     */
     entry_deactivate(top);
+    entry_destroy(top);
     entry_free_params(top);
     memset(top, 0, sizeof(*top));
+
     top->page = page;
-    top->seq = nav->next_seq;
-    nav->next_seq += 1;
     top->entered_at = (uint64_t)lv_tick_get();
     int status = params_copy(page->desc, params, &top->params, &top->params_size);
     if (SHREWD_LV_VIEW_ERR_OK != status) {
+        stack->count -= 1;
+        nav_publish(nav);
         return status;
     }
     status = entry_activate(nav_active_host(nav), top);
+    if (SHREWD_LV_VIEW_ERR_OK != status) {
+        entry_free_params(top);
+        memset(top, 0, sizeof(*top));
+        stack->count -= 1;
+        nav_publish(nav);
+        return status;
+    }
+    top->seq = nav->next_seq;
+    nav->next_seq += 1;
     nav_publish(nav);
     enforce_cache(nav);
-    return status;
+    return SHREWD_LV_VIEW_ERR_OK;
 }
 
 /* --- 栈快照(§8.6)-------------------------------------------------
@@ -704,7 +777,14 @@ static int stack_snapshot_get(shrewd_lv_view_nav_t *nav,
     uint32_t count = get_u32(*in);
     *in += 4;
     *left -= 4;
-    int reserve = stack_reserve(stack, (size_t)count);
+    /*
+     * **快照不可信**:位翻转/半截写进来的 count 要么撑爆内存,要么在 32 位上
+     * 让 stack_reserve 的倍增绕回 0 死循环。按栈深上限先拒掉,再谈别的。
+     */
+    if (((uint64_t)stack->count + (uint64_t)count) > (uint64_t)nav->limit) {
+        return SHREWD_LV_VIEW_ERR_ARG_INVALID;
+    }
+    int reserve = stack_reserve(stack, stack->count + (size_t)count);
     if (SHREWD_LV_VIEW_ERR_OK != reserve) {
         return reserve;
     }
@@ -732,6 +812,16 @@ static int stack_snapshot_get(shrewd_lv_view_nav_t *nav,
         shrewd_lv_view_page_t *page = nav_find_by_name(nav, name);
         if (NULL == page) {
             return SHREWD_LV_VIEW_ERR_NOT_FOUND;
+        }
+        /*
+         * **参数宽度要对得上**。push 那边总是按 `param_type->sb_refl_size` 拷,
+         * 这里不能让快照自己说了算 —— 否则 create() 会拿一个比结构还小的缓冲
+         * 去读,越界。
+         */
+        size_t expect = (NULL != page->desc->param_type) ? page->desc->param_type->sb_refl_size : 0;
+        /* params_size == 0 是"没参数",合法;非 0 就必须与声明的宽度一致。 */
+        if ((0 != params_size) && ((size_t)params_size != expect)) {
+            return SHREWD_LV_VIEW_ERR_ARG_INVALID;
         }
         shrewd_lv_view_nav_entry_t *e = &stack->entries[stack->count];
         memset(e, 0, sizeof(*e));
@@ -792,6 +882,9 @@ int shrewd_lv_view_nav_restore(shrewd_lv_view_nav_t *nav, const void *buf, size_
     if (SHREWD_LV_VIEW_ERR_OK != status) {
         return status;
     }
+    /* 恢复完要**发布一次** —— 别的操作都发,漏了它,壳的标题与 tab 高亮
+       就停在恢复前的值(§15)。 */
+    nav_publish(nav);
     /* 只激活当前栈的栈顶:其余是描述,回退到它们时才建 widget(§6.5)。 */
     shrewd_lv_view_nav_entry_t *top = stack_top(nav_active(nav));
     return (NULL != top) ? entry_activate(nav_active_host(nav), top) : SHREWD_LV_VIEW_ERR_OK;
