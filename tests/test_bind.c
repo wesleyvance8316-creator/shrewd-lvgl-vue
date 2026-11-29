@@ -183,6 +183,25 @@ static void test_bind_prop(void) {
     check(55 == v2, "the property writes back through the event");
 }
 
+/* --- bind_count:存活绑定计数(泄漏排查)---------------------------- */
+
+static void test_bind_count(void) {
+    printf("test_bind_count\n");
+    size_t base = shrewd_lv_view_bind_count();
+    lv_obj_t *box = lv_obj_create(lv_screen_active());
+    char buf[32];
+    memset(buf, 0, sizeof(buf));
+    shrewd_basic_reflect_ref_t ref;
+    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_init(&ref, buf, sizeof(buf)), "ref_init");
+    for (int i = 0; i < 5; ++i) {
+        lv_obj_t *label = lv_label_create(box);
+        check(SHREWD_LV_VIEW_ERR_OK == shrewd_lv_view_bind_label_text(label, &ref), "bind");
+    }
+    check(base + 5 == shrewd_lv_view_bind_count(), "5 live bindings");
+    lv_obj_delete(box);
+    check(base == shrewd_lv_view_bind_count(), "they all died with the widgets");
+}
+
 int main(void) {
     lvgl_fixture_init();
     test_one_way();
@@ -190,6 +209,7 @@ int main(void) {
     test_two_way();
     test_applying_guard();
     test_delete_cleanup();
+    test_bind_count();
     if (0 == g_fail) {
         printf("test_bind: ok\n");
         return 0;

@@ -11,6 +11,7 @@
  * 模态栈非空时是它,否则是当前分支 —— 模态因此天然叠在最上、还能嵌套。
  */
 
+#include <stdio.h>
 #include <string.h>
 
 #include "shrewd-basic/platform/memory.h"
@@ -794,4 +795,65 @@ int shrewd_lv_view_nav_restore(shrewd_lv_view_nav_t *nav, const void *buf, size_
     /* 只激活当前栈的栈顶:其余是描述,回退到它们时才建 widget(§6.5)。 */
     shrewd_lv_view_nav_entry_t *top = stack_top(nav_active(nav));
     return (NULL != top) ? entry_activate(nav_active_host(nav), top) : SHREWD_LV_VIEW_ERR_OK;
+}
+
+/* --- 诊断:把导航状态打出来(design.md §15)------------------------- */
+
+void shrewd_lv_view_nav_dump(const shrewd_lv_view_nav_t *nav,
+                             shrewd_lv_view_trace_fn out,
+                             void *ctx) {
+    char line[160];
+    if ((NULL == nav) || (NULL == out)) {
+        return;
+    }
+    (void)snprintf(line,
+                   sizeof(line),
+                   "nav: current=%zu/%zu branches, limit=%zu, modal=%zu",
+                   nav->current,
+                   nav->branch_count,
+                   nav->limit,
+                   nav->modal.count);
+    out(ctx, line);
+    for (size_t b = 0; b < nav->branch_count; ++b) {
+        const shrewd_lv_view_nav_stack_t *st = &nav->branches[b];
+        (void)snprintf(line,
+                       sizeof(line),
+                       "  branch %zu%s depth=%zu",
+                       b,
+                       (b == nav->current) ? " <=" : "   ",
+                       st->count);
+        out(ctx, line);
+        for (size_t i = 0; i < st->count; ++i) {
+            const shrewd_lv_view_nav_entry_t *e = &st->entries[i];
+            (void)snprintf(
+                line,
+                sizeof(line),
+                "    [%zu] %-18s seq=%u built=%d%s",
+                i,
+                ((NULL != e->page) && (NULL != e->page->desc) && (NULL != e->page->desc->name))
+                    ? e->page->desc->name
+                    : "?",
+                (unsigned)e->seq,
+                e->built,
+                (i + 1 == st->count) ? "  <- top" : "");
+            out(ctx, line);
+        }
+    }
+    (void)snprintf(line, sizeof(line), "  modal      depth=%zu", nav->modal.count);
+    out(ctx, line);
+    for (size_t i = 0; i < nav->modal.count; ++i) {
+        const shrewd_lv_view_nav_entry_t *e = &nav->modal.entries[i];
+        (void)snprintf(
+            line,
+            sizeof(line),
+            "    [%zu] %-18s seq=%u built=%d%s",
+            i,
+            ((NULL != e->page) && (NULL != e->page->desc) && (NULL != e->page->desc->name))
+                ? e->page->desc->name
+                : "?",
+            (unsigned)e->seq,
+            e->built,
+            (i + 1 == nav->modal.count) ? "  <- top" : "");
+        out(ctx, line);
+    }
 }

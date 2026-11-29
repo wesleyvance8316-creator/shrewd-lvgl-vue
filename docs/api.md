@@ -285,6 +285,31 @@ int shrewd_lv_view_nav_restore(nav, const void *buf, size_t size);
 
 ---
 
+## 7.6 诊断
+
+嵌入式上不方便挂调试器,「现在在哪、还剩几个绑定」是最需要一眼看到的两件事。
+框架**不绑 stdio** —— 一行文本交给调用方,自己决定打到串口 / 日志 / 文件。
+
+```c
+typedef void (*shrewd_lv_view_trace_fn)(void *ctx, const char *line);
+void   shrewd_lv_view_nav_dump(const shrewd_lv_view_nav_t *, shrewd_lv_view_trace_fn, void *ctx);
+size_t shrewd_lv_view_bind_count(void);
+```
+
+`nav_dump` 一行一条、格式稳定,直接进日志:
+
+```
+nav: current=0/2 branches, limit=32, modal=0
+  branch 0 <= depth=1
+    [0] devices            seq=2 built=1  <- top
+  branch 1    depth=1
+    [0] settings           seq=1 built=0  <- top
+  modal      depth=0
+```
+
+`bind_count` 是**泄漏排查**用的:销毁一批页面后它该回到原值(绑定随 widget
+删除自清,不掉就是有东西没删)。
+
 ## 8. 组件生态
 
 ```c

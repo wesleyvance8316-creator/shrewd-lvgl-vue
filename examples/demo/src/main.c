@@ -31,6 +31,11 @@ static demo_home_page_t g_home;
 static demo_detail_page_t g_detail;
 static demo_settings_page_t g_settings;
 
+static void demo_trace(void *ctx, const char *line) {
+    (void)ctx;
+    printf("%s\n", line);
+}
+
 /**
  * 守卫(§8.5):离开"改过但没保存"的详情页时,**吃掉第一次请求**。
  * 这就是 `GUARD_CONSUME` 的用法 —— 请求被处理了,但没真的走。
@@ -125,6 +130,10 @@ int main(int argc, char **argv) {
         }
         sdl_port_delay(16); /* 约 60fps */
     }
+
+    /* 诊断:退出前把"现在在哪、还剩几个绑定"打出来。 */
+    shrewd_lv_view_nav_dump(&app.nav, demo_trace, NULL);
+    printf("[diag] live bindings = %zu\n", shrewd_lv_view_bind_count());
 
     demo_feed_stop();
     shrewd_lv_view_bridge_dispose(&bridge);

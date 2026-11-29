@@ -332,6 +332,40 @@ static void test_guard_results(void) {
     check(&c.base == shrewd_lv_view_nav_top(&nav), "redirected to c");
 }
 
+/* --- 7. 诊断:nav_dump 打得出东西来(design.md §15)----------------- */
+
+static int g_lines;
+static int g_saw_name;
+
+static void trace_count(void *ctx, const char *line) {
+    (void)ctx;
+    g_lines += 1;
+    if (NULL != strstr(line, "test")) {
+        g_saw_name += 1;
+    }
+}
+
+static void test_nav_dump(void) {
+    printf("test_nav_dump\n");
+    shrewd_lv_view_nav_t nav;
+    check(SHREWD_LV_VIEW_ERR_OK
+              == shrewd_lv_view_nav_init(&nav, lv_screen_active(), lv_layer_top(), 0),
+          "nav_init");
+    test_page_t home;
+    test_page_t leaf;
+    page_init(&home, &g_desc);
+    page_init(&leaf, &g_desc);
+    check(SHREWD_LV_VIEW_ERR_OK == shrewd_lv_view_nav_push(&nav, &home.base, NULL), "push home");
+    check(SHREWD_LV_VIEW_ERR_OK == shrewd_lv_view_nav_push(&nav, &leaf.base, NULL), "push leaf");
+
+    g_lines = 0;
+    g_saw_name = 0;
+    shrewd_lv_view_nav_dump(&nav, trace_count, NULL);
+    check(0 < g_lines, "dump emits lines");
+    check(0 < g_saw_name, "dump names the pages");
+    shrewd_lv_view_nav_dump(&nav, NULL, NULL); /* NULL 回调不是崩 */
+}
+
 int main(void) {
     lvgl_fixture_init();
     test_four_stages();
@@ -340,6 +374,7 @@ int main(void) {
     test_remove_until();
     test_stack_limit();
     test_guard_results();
+    test_nav_dump();
     if (0 == g_fail) {
         printf("test_nav: ok\n");
         return 0;

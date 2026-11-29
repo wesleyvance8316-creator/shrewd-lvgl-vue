@@ -388,6 +388,7 @@ extern const lv_obj_class_t my_gauge_class;
 | 别的线程改数据崩了 | 违反铁律。走桥 `post`,UI 线程 `drain` |
 | 销毁页面后崩 | 多半是手动解绑了 —— 绑定随 widget 自清,别碰 |
 | `push` 报 `NAV_STACK_FULL` | 栈深超上限(默认 32)。这是**安全底线**,GUI 是常驻进程没有逃生口 |
+| 不知道"现在在哪"/怀疑泄漏 | `shrewd_lv_view_nav_dump()` 打出每个分支的栈;`shrewd_lv_view_bind_count()` 销毁一批页面后该回到原值 |
 
 ---
 

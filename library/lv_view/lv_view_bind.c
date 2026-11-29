@@ -12,10 +12,19 @@
  *     必须拷贝,所以每个绑定带一块 scratch。
  */
 
+#include <stdio.h>
 #include <string.h>
 
 #include "shrewd-basic/platform/memory.h"
 #include "shrewd-lv-view/view.h"
+
+/* --- 存活绑定计数(诊断用)------------------------------------------ */
+
+static size_t g_live_bindings;
+
+size_t shrewd_lv_view_bind_count(void) {
+    return g_live_bindings;
+}
 
 typedef struct shrewd_lv_view_binding {
     shrewd_basic_reflect_effect_t effect;
@@ -50,6 +59,9 @@ static void binding_changed(lv_event_t *e) {
 /** widget 删除 → 解绑 + 释放。绑定随 widget 死(§3)。 */
 static void binding_delete(lv_event_t *e) {
     shrewd_lv_view_binding_t *b = (shrewd_lv_view_binding_t *)lv_event_get_user_data(e);
+    if (0 < g_live_bindings) {
+        g_live_bindings -= 1;
+    }
     shrewd_basic_reflect_effect_dispose(&b->effect);
     void *scratch = b->scratch;
     void *self = b;
@@ -97,6 +109,7 @@ int shrewd_lv_view_bind(void *obj,
     if (NULL != target->read) {
         (void)lv_obj_add_event_cb((lv_obj_t *)obj, binding_changed, target->changed_event, b);
     }
+    g_live_bindings += 1;
     return SHREWD_LV_VIEW_ERR_OK;
 }
 
