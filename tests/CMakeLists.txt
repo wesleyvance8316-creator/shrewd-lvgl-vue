@@ -6,6 +6,12 @@ target_link_libraries(shrewd-lv-view-smoke
             shrewd-lv-view
             shrewd-lv-view-warnings)
 
+# 版本一致性:把 CMake 的 PROJECT_VERSION 交给用例,和 view.h 里的
+# SHREWD_LV_VIEW_VERSION_STRING 对拍 —— 两处漂了就是忘了改另一处。
+target_compile_definitions(shrewd-lv-view-smoke
+        PRIVATE
+            SHREWD_LV_VIEW_CMAKE_VERSION="${PROJECT_VERSION}")
+
 add_test(NAME shrewd-lv-view.smoke COMMAND shrewd-lv-view-smoke)
 
 # Dependency wiring: shrewd-basic and lvgl arrive as imported packages

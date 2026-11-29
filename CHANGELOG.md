@@ -1,0 +1,85 @@
+# Changelog
+
+本项目所有值得注意的变更都记在这里。格式取自
+[Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/);版本号规则见文末
+[版本策略](#版本策略)。
+
+**「变更(影响消费者)」那一节是给已经在用的人看的** —— 每次破坏性改动都在那里,
+不用翻 git。
+
+---
+
+## [Unreleased]
+
+### 新增
+
+- **诊断**(design.md §15):`shrewd_lv_view_nav_dump()` 一行一条打出每个分支与
+  模态栈(标出当前分支、栈顶、widget 是否已建);`shrewd_lv_view_bind_count()`
+  给泄漏排查用。框架不绑 stdio,一行文本交给调用方。
+
+---
+
+## [0.1.0] — 2026-11-29
+
+首版。API 仍处 pre-1.0,**自由演进**。
+
+### 新增
+
+- **绑定**:机制单点 `shrewd_lv_view_bind()` + 便捷函数
+  (`bind_label_text` / `bind_slider_value` / `bind_textarea_text` / `bind_tab_bar`);
+  v-model = 把 ref 递进参数里。`applying` 抑制、`LV_EVENT_DELETE` 自清都在机制里。
+- **`shrewd_lv_view_bind_prop()`**:任意 LVGL property 直接接上绑定(自定义控件的
+  属性也一样),**带类型校验** —— ref 宽度与属性声明的类型不一致直接拒。
+- **列表**:对账原语 `shrewd_lv_view_bind_list()`(按 key 增删复用、顺序只挪不重建、
+  条件渲染退化形态),以及**虚拟化**(`item_height > 0`,内存 O(可视) 而非 O(总数))。
+- **跨线程桥**:`post`(任意线程)/ `drain`(UI 线程),`bind_dbus` 一行接 sb_dbus。
+- **页面管理**:四阶段生命周期、三种释放策略、`push` / `pop` / `pop_until` /
+  `remove_until` / `replace` / `modal_push`、分支(tab)、守卫四种结果、栈快照
+  `nav_save_size` / `nav_save` / `nav_restore`。
+- **壳**:`shrewd_lv_view_shell_create()` / `shell_add_tab()` —— 标题栏与 tab 高亮
+  都是导航状态的绑定,不手动同步。
+- **组件生态**:`shrewd_lv_view_slot_fn`(槽);片段(状态 struct + 创建/销毁)与
+  控件(`lv_obj_class_t`)两种产出物;组件库是普通 C 库、`find_package` 导入
+  (`examples/component-lib` 是样板)。
+- **脚手架** `tools/new-app.sh`:默认 main + 可切的线程形态。
+- **样例**:`examples/prototype`(倒推 API 手感)与 `examples/demo`
+  (可交互 SDL 窗口)。
+- **门面**:CI 全链路、doxygen 文档站、`docs/api.md` 与 `docs/guide.md`、
+  性能/内存基线 `docs/benchmarks.md`。
+
+### 变更(影响消费者)
+
+- **`shrewd_lv_view_target_t` 的 `write` / `read` 多了一个 `void *ctx`**,
+  且 `shrewd_lv_view_bind()` 改为**按值拷贝** target —— 每条绑定可以有自己的配置,
+  不再需要一个比绑定活得久的静态表。自定义 target 的写法要跟着改。
+- **`shrewd_lv_view_nav_remove_until()` 的语义定为「压栈并清下层」**(对齐 Flutter
+  `pushAndRemoveUntil`),签名是 `(nav, page, params, pred, ctx)`;`pred` 传 NULL
+  表示锚点以下全清。
+- **`shrewd_lv_view_list_desc_t` 多了 `item_height`**:0 是原行为(全量建),
+  `> 0` 开启虚拟化。
+- **错误码段定为 `-0x6000..-0x6fff`**(仓内再按 `-0x6Mxx` 分模块);
+  **shrewd-basic 的失败原样透传,不跨层重编码** —— 之前被压成 `ARG_INVALID` 的
+  上游错误现在会原样回来。
+- `demo_card_create()` 多了 `slots` 形参(该样板已移入 `examples/component-lib`)。
+
+### 修复
+
+- 列表绑定的**容器删除路径 use-after-free**:容器的 DELETE 先释放绑定,子项的
+  DELETE 钩子还在读它(ASAN 实测)。释放前先摘钩子。
+- `lv_conf.h` 与已安装的 lvgl **不一致会静默写坏内存**(它是 lvgl 的 ABI 配置)。
+  加了 configure 期一致性门禁;**改了 `config/lv_conf.h` 就要重跑
+  `tools/build-deps.sh`**。
+
+---
+
+## 版本策略
+
+| | |
+|---|---|
+| **`0.x`(现在)** | **API 可以变**。每次破坏性改动都进上面的「变更(影响消费者)」,不藏在 git 里。 |
+| **`1.0` 起** | 同一 major 内**源码兼容**。**ABI 不承诺** —— 嵌入式上大家都是从源码编。 |
+| **依赖** | 由 `deps/versions.lock` 钉住。升依赖不算破坏性改动,但会记在这里。 |
+| **配置** | `config/lv_conf.h` 是 lvgl 的 **ABI 配置**;改它必须 `tools/build-deps.sh` 重建依赖(CMake 有门禁会咬)。 |
+
+**什么时候到 1.0**:等真实项目用过一轮、`docs/guide.md` 里那些坑都填平之后。
+在那之前别把版本号当承诺。

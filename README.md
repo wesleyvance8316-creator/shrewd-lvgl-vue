@@ -48,7 +48,9 @@ house style; consumers include only `shrewd-lv-view/view.h`.
 - Style: clang-format / clang-tidy gates, same conventions as shrewd-basic
   (`tools/check-style.sh`, pre-commit hooks: `git config core.hooksPath .githooks`).
 
-Status: **0.1.0, pre-1.0** - API free to change. Working: reactive bindings
+Status: **0.1.0, pre-1.0** - API free to change. What changed and what the
+version numbers promise is in [CHANGELOG.md](CHANGELOG.md); every
+consumer-visible change lands there, so you don't have to dig through git. Working: reactive bindings
 (v-model, loop suppression), page navigation (stack, `pop_until` /
 `remove_until`, branches, modal, guards, power-loss restore), list
 reconciliation, cross-thread bridge + sb_dbus, shell (header + tab bar),
