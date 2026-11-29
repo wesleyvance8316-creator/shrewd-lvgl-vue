@@ -42,6 +42,10 @@ SORT_MEMBER_DOCS        = YES
 SOURCE_BROWSER          = NO
 VERBATIM_HEADERS        = NO
 
+# **落地页不能是空的** —— 不设这个,doxygen 的 Main Page 只有标题。
+# 让教程当主页:README 也是这么推荐入口的。
+USE_MDFILE_AS_MAINPAGE   = docs/guide.md
+
 # 强调 C 的名字,不给 C++ 包装
 OPTIMIZE_OUTPUT_FOR_C   = YES
 CPP_CLI_SUPPORT         = NO

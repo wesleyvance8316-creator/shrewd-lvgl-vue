@@ -451,7 +451,10 @@ int shrewd_lv_view_bind_tab_bar(lv_obj_t *bar, shrewd_basic_reflect_ref_t *ref);
  * **类型校验就在这里**:@p ref 的宽度必须与属性声明的类型一致,不一致直接
  * `SHREWD_LV_VIEW_ERR_ARG_INVALID`,不会带着错的宽度进 setter。
  *
- * @param changed_event 非 0 则双向:在这个事件上把属性读回 ref。0 = 单向。
+ * @param obj            要绑的 widget。
+ * @param id             LVGL 属性号(`LV_PROPERTY_ID(...)` 划出来的那个)。
+ * @param ref            数据格;宽度必须与属性类型一致。
+ * @param changed_event  非 0 则双向:在这个事件上把属性读回 ref。0 = 单向。
  */
 int shrewd_lv_view_bind_prop(lv_obj_t *obj,
                              uint32_t id,
