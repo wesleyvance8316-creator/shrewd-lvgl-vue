@@ -24,6 +24,7 @@ add_executable(demo
         src/main.c
         src/views.c
         src/devices.c
+        src/persist.c
         src/platform/sdl_port.c)
 
 target_include_directories(demo PRIVATE src ${SDL2_INCLUDE_DIRS})

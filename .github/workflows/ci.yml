@@ -86,6 +86,17 @@ jobs:
           cmake --build examples/demo/build -j
           SDL_VIDEODRIVER=dummy ./examples/demo/build/demo --ticks 120
 
+      # 栈恢复的持久化样例(§8.6):存了再起,栈要原样回来。
+      - name: Verify nav-state persistence
+        run: |
+          rm -f /tmp/navstate
+          SDL_VIDEODRIVER=dummy ./examples/demo/build/demo --ticks 30 \
+              --state /tmp/navstate --visit 2 > /tmp/run1.txt
+          SDL_VIDEODRIVER=dummy ./examples/demo/build/demo --ticks 30 \
+              --state /tmp/navstate > /tmp/run2.txt
+          grep -q "restored from /tmp/navstate" /tmp/run2.txt
+          grep -q "\[1\] detail" /tmp/run2.txt
+
       - name: Style gate
         run: tools/check-style.sh
 

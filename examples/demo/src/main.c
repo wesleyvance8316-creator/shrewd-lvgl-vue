@@ -9,7 +9,11 @@
  *   - 电量由后台线程持续推上来,列表里的数字自己跳。
  *
  * 用法:
- *     demo [--ticks N]     跑 N 帧后自己退(无头/CI 用;省略则跑到关窗)
+ *     demo [--ticks N] [--state FILE] [--visit ID]
+ *
+ *   --ticks N     跑 N 帧后自己退(无头/CI 用;省略则跑到关窗)
+ *   --state FILE  退出时存导航栈、启动时恢复 —— 断电后接着走(§8.6)
+ *   --visit ID    深链:直接落到某台设备的详情页
  *
  * 框架不持有主循环(design.md §9.2)—— 也不持有窗口,显示/输入接入在
  * `platform/sdl_port.c`,那正是接自己板子时要写的那层。
@@ -21,6 +25,7 @@
 #include "demo/gauge.h"
 #include "demo/theme.h"
 #include "devices.h"
+#include "persist.h"
 #include "platform/sdl_port.h"
 #include "views.h"
 
@@ -56,9 +61,15 @@ static shrewd_lv_view_guard_result_t demo_guard(void *ctx, shrewd_lv_view_nav_re
 
 int main(int argc, char **argv) {
     long ticks = -1;
+    const char *state_path = NULL;
+    long visit_id = 0;
     for (int i = 1; i < argc; ++i) {
         if ((0 == strcmp(argv[i], "--ticks")) && (i + 1 < argc)) {
             ticks = strtol(argv[++i], NULL, 10);
+        } else if ((0 == strcmp(argv[i], "--state")) && (i + 1 < argc)) {
+            state_path = argv[++i]; /* 退出时存、启动时恢复 */
+        } else if ((0 == strcmp(argv[i], "--visit")) && (i + 1 < argc)) {
+            visit_id = strtol(argv[++i], NULL, 10); /* 深链:直接落到某台设备 */
         }
     }
 
@@ -106,18 +117,53 @@ int main(int argc, char **argv) {
     shrewd_lv_view_app_set_bridge(&app, &bridge);
     (void)demo_feed_start(&bridge);
 
-    /* 两个分支各持独立栈(§6.9)。 */
-    if (SHREWD_LV_VIEW_ERR_OK != shrewd_lv_view_nav_switch_branch(&app.nav, 1)) {
-        return 1;
+    /*
+     * **恢复要按 name 找回实例**,所以先把所有可恢复的页面登记一遍
+     * (push 也会顺带登记,但恢复前还没 push 过)。
+     */
+    (void)shrewd_lv_view_nav_register(&app.nav, &g_home.base);
+    (void)shrewd_lv_view_nav_register(&app.nav, &g_detail.base);
+    (void)shrewd_lv_view_nav_register(&app.nav, &g_settings.base);
+
+    int restored = 0;
+    if (NULL != state_path) {
+        int st = demo_persist_restore(&app.nav, state_path);
+        if (SHREWD_LV_VIEW_ERR_OK == st) {
+            restored = 1;
+            printf("[persist] restored from %s\n", state_path);
+        } else if (SHREWD_LV_VIEW_ERR_NOT_FOUND == st) {
+            printf("[persist] no state file, starting fresh\n");
+        } else {
+            printf("[persist] state file unusable (%d), starting fresh\n", st);
+            demo_persist_clear(state_path);
+        }
     }
-    if (SHREWD_LV_VIEW_ERR_OK != shrewd_lv_view_nav_push(&app.nav, &g_settings.base, NULL)) {
-        return 1;
+
+    if (0 == restored) {
+        /* 两个分支各持独立栈(§6.9)。 */
+        if (SHREWD_LV_VIEW_ERR_OK != shrewd_lv_view_nav_switch_branch(&app.nav, 1)) {
+            return 1;
+        }
+        if (SHREWD_LV_VIEW_ERR_OK != shrewd_lv_view_nav_push(&app.nav, &g_settings.base, NULL)) {
+            return 1;
+        }
+        if (SHREWD_LV_VIEW_ERR_OK != shrewd_lv_view_nav_switch_branch(&app.nav, 0)) {
+            return 1;
+        }
+        if (SHREWD_LV_VIEW_ERR_OK != shrewd_lv_view_app_mount(&app, &g_home.base, NULL)) {
+            return 1;
+        }
     }
-    if (SHREWD_LV_VIEW_ERR_OK != shrewd_lv_view_nav_switch_branch(&app.nav, 0)) {
-        return 1;
-    }
-    if (SHREWD_LV_VIEW_ERR_OK != shrewd_lv_view_app_mount(&app, &g_home.base, NULL)) {
-        return 1;
+
+    /* 深链:直接落到某台设备 —— 也用来制造"值得存下来"的栈。 */
+    if (0 < visit_id) {
+        int32_t id = (int32_t)visit_id;
+        if (SHREWD_LV_VIEW_ERR_OK != shrewd_lv_view_nav_switch_branch(&app.nav, 0)) {
+            return 1;
+        }
+        if (SHREWD_LV_VIEW_ERR_OK != shrewd_lv_view_nav_push(&app.nav, &g_detail.base, &id)) {
+            return 1;
+        }
     }
 
     long n = 0;
@@ -129,6 +175,12 @@ int main(int argc, char **argv) {
             break;
         }
         sdl_port_delay(16); /* 约 60fps */
+    }
+
+    /* 退出前把栈存下来 —— 断电 / 重启后从这里接着走(§8.6)。 */
+    if (NULL != state_path) {
+        int st = demo_persist_save(&app.nav, state_path);
+        printf("[persist] %s (%d)\n", (SHREWD_LV_VIEW_ERR_OK == st) ? "saved" : "save failed", st);
     }
 
     /* 诊断:退出前把"现在在哪、还剩几个绑定"打出来。 */

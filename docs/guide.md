@@ -321,6 +321,19 @@ shrewd_lv_view_nav_restore(&nav, buf, n);
 
 快照里只有 `name` + 参数,所以**必须先登记**才能找回实例。
 
+**能照抄的实现**:`examples/demo/src/persist.{c,h}` —— 文件后端,几十行。
+板子上把 `fopen/fread/fwrite` 换成你的扇区读写,**别的地方一行不用改**
+(快照本身就是一段有魔数的字节,`restore` 自己会验,坏文件不会半截生效)。
+
+demo 里就是这么用的:
+
+```sh
+./demo --state /tmp/navstate --visit 2    # 进详情并存
+./demo --state /tmp/navstate              # 起来直接回到详情页
+```
+
+`--visit ID` 是**深链**:直接落到某台设备的详情页 —— 也用来制造"值得存下来"的栈。
+
 ---
 
 ## 8. 壳:标题栏与 tab
