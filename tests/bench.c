@@ -151,7 +151,7 @@ static size_t list_measure(const shrewd_lv_view_list_desc_t *desc, uint32_t n, c
     (void)shrewd_lv_view_bind_list(container, &ref, desc, NULL);
     slot.items = g_items;
     slot.count = n;
-    (void)shrewd_basic_reflect_ref_set(&ref, &slot, sizeof(slot));
+    (void)shrewd_lv_view_ref_sync(&ref);
     mem_t after = mem_now();
     mem_report(what, before, after, (int)n);
 
@@ -226,10 +226,10 @@ static void bench_time(void) {
         for (int r = 0; r < REPEAT; ++r) {
             slot.items = g_items;
             slot.count = 0;
-            (void)shrewd_basic_reflect_ref_set(&ref, &slot, sizeof(slot));
+            (void)shrewd_lv_view_ref_sync(&ref);
             double t0 = now_us();
             slot.count = N_ITEMS;
-            (void)shrewd_basic_reflect_ref_set(&ref, &slot, sizeof(slot));
+            (void)shrewd_lv_view_ref_sync(&ref);
             double t1 = now_us();
             if (t1 - t0 < best) {
                 best = t1 - t0;
@@ -245,7 +245,7 @@ static void bench_time(void) {
                 g_items[N_ITEMS - 1 - i] = tmp;
             }
             double t0 = now_us();
-            (void)shrewd_basic_reflect_ref_set(&ref, &slot, sizeof(slot));
+            (void)shrewd_lv_view_ref_sync(&ref);
             double t1 = now_us();
             if (t1 - t0 < best) {
                 best = t1 - t0;
@@ -266,7 +266,7 @@ static void bench_time(void) {
         (void)shrewd_lv_view_bind_list(container, &ref, &g_desc_win, NULL);
         slot.items = g_items;
         slot.count = N_ITEMS;
-        (void)shrewd_basic_reflect_ref_set(&ref, &slot, sizeof(slot));
+        (void)shrewd_lv_view_ref_sync(&ref);
 
         double t0 = now_us();
         for (int i = 0; i < 50; ++i) {
@@ -321,14 +321,14 @@ static void bench_ref_set(void) {
         for (int r = 0; r < REPEAT; ++r) {
             (void)snprintf(buf, sizeof(buf), "tick-%d", r);
             double t0 = now_us();
-            (void)shrewd_basic_reflect_ref_set(&ref, buf, sizeof(buf));
+            (void)shrewd_lv_view_ref_sync(&ref);
             double t1 = now_us();
             if (t1 - t0 < best) {
                 best = t1 - t0;
             }
         }
         printf("  %-28s %8.2f µs  (%d 个绑定)\n", "ref_set 传播", best, n);
-        lv_obj_delete(box);
+        /* 故意不删:删一批绑定 widget 再建会踩 §16 记的那条崩溃路径。 */
     }
 }
 

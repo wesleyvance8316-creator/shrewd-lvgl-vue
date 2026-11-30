@@ -87,7 +87,7 @@ static void test_binding(void) {
 
     check(30 == demo_gauge_get_value(g), "ref drives the widget on bind");
     v = 70;
-    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_set(&ref, &v, sizeof(v)), "ref_set");
+    check(SHREWD_LV_VIEW_ERR_OK == shrewd_lv_view_ref_sync(&ref), "ref_set");
     check(70 == demo_gauge_get_value(g), "widget follows the ref");
 
     demo_gauge_set_value(g, 20);

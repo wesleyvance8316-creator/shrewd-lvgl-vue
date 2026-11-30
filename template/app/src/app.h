@@ -2,8 +2,8 @@
  * @file app.h
  * @brief 装配:初始化 + 挂起始页。两种入口共用。
  */
-#ifndef @APP_GUARD @_APP_H
-#define @APP_GUARD @_APP_H
+#ifndef @APP_GUARD@_APP_H
+#define @APP_GUARD@_APP_H
 
 #include "shrewd-lv-view/view.h"
 

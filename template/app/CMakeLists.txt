@@ -14,12 +14,17 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 option(SHREWD_APP_AS_THREAD
         "Build as a library exposing gui_thread() instead of a standalone main()"
         OFF)
+option(SHREWD_APP_BUILD_TESTS "Build the tests" ON)
 
 find_package(shrewd-lv-view CONFIG REQUIRED)
 
-set(APP_SOURCES
-        src/app.c
-        src/views/home.c)
+set(APP_SOURCES src/app.c)
+
+# 示例页面是可选的:`tools/new-app.sh --bare` 会把 home 删掉,
+# 这里按"文件还在不在"决定加不加,生成器就不用动 CMakeLists 了。
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/views/home.c")
+    list(APPEND APP_SOURCES src/views/home.c)
+endif()
 
 if(SHREWD_APP_AS_THREAD)
     list(APPEND APP_SOURCES src/app_thread.c)

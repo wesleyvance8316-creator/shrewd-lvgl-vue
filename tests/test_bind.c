@@ -63,7 +63,7 @@ static void test_one_way(void) {
     check(0 == strcmp("hello", lv_label_get_text(label)), "label shows initial ref");
 
     (void)strncpy(buf, "world", sizeof(buf) - 1);
-    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_set(&ref, buf, sizeof(buf)), "ref_set");
+    check(SHREWD_LV_VIEW_ERR_OK == shrewd_lv_view_ref_sync(&ref), "ref_set");
     check(0 == strcmp("world", lv_label_get_text(label)), "ref change propagates to label");
 }
 
@@ -83,8 +83,7 @@ static void test_two_way(void) {
 
     /* ref → widget */
     value = 30;
-    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_set(&ref, &value, sizeof(value)),
-          "ref_set");
+    check(SHREWD_LV_VIEW_ERR_OK == shrewd_lv_view_ref_sync(&ref), "ref_set");
     check(30 == lv_slider_get_value(slider), "ref change propagates to slider");
 
     /* widget → ref:模拟用户拖动(直接改值再发事件) */
@@ -110,8 +109,7 @@ static void test_applying_guard(void) {
 
     /* 再来一次:ref_set → effect → write → 事件 → 应被抑制 */
     value = 2;
-    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_set(&ref, &value, sizeof(value)),
-          "ref_set");
+    check(SHREWD_LV_VIEW_ERR_OK == shrewd_lv_view_ref_sync(&ref), "ref_set");
     check(0 == g_read_calls, "write-back suppressed while applying");
 
     /* 真正的 widget 改动应当写回 */
@@ -135,8 +133,7 @@ static void test_delete_cleanup(void) {
 
     /* 绑定应已自清:再改 ref 不得触碰已删除的 widget(否则 use-after-free)。 */
     (void)strncpy(buf, "after-delete", sizeof(buf) - 1);
-    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_set(&ref, buf, sizeof(buf)),
-          "ref_set after delete");
+    check(SHREWD_LV_VIEW_ERR_OK == shrewd_lv_view_ref_sync(&ref), "ref_set after delete");
 }
 
 /* --- bind_prop:任意 LVGL property 上绑定 + 类型校验(§7.4)---------- */
@@ -154,7 +151,7 @@ static void test_bind_prop(void) {
     check(30 == lv_slider_get_value(slider), "the property drives the widget");
 
     v = 80;
-    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_set(&ref, &v, sizeof(v)), "ref_set");
+    check(SHREWD_LV_VIEW_ERR_OK == shrewd_lv_view_ref_sync(&ref), "ref_set");
     check(80 == lv_slider_get_value(slider), "ref change lands in the property");
 
     /* 类型校验:宽度对不上**必须拒**,不能带着错宽度进 setter。 */

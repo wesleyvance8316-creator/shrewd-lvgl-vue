@@ -14,16 +14,21 @@
 #include "lvgl_private/lvgl_public.h"
 #include "lvgl_private/themes/lv_theme_private.h"
 
-const demo_tokens_t demo_tokens_default = {
-    .pad_small = 6,
-    .pad_def = 12,
-    .radius = 8,
-    .border_width = 1,
-    .card_height = 60,
-    .gauge_height = 16,
-};
+/* 一份初始化宏:默认值与可覆盖表**必须同源**,否则忘了调 theme_init 就拿到全 0。 */
+#define DEMO_TOKENS_INIT                                                                           \
+    {                                                                                              \
+        .pad_small = 6,                                                                            \
+        .pad_def = 12,                                                                             \
+        .radius = 8,                                                                               \
+        .border_width = 1,                                                                         \
+        .card_height = 60,                                                                         \
+        .gauge_height = 16,                                                                        \
+    }
 
-demo_tokens_t demo_tokens;
+const demo_tokens_t demo_tokens_default = DEMO_TOKENS_INIT;
+
+/** **出厂即默认值** —— 不调 `demo_theme_init` 也能用(§15)。 */
+demo_tokens_t demo_tokens = DEMO_TOKENS_INIT;
 
 typedef struct {
     lv_theme_t base;

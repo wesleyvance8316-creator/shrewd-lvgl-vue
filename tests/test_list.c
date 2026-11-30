@@ -72,7 +72,7 @@ static void set_list(shrewd_basic_reflect_ref_t *ref,
     g_count = n;
     slot->items = g_items;
     slot->count = n;
-    (void)shrewd_basic_reflect_ref_set(ref, slot, sizeof(*slot));
+    (void)shrewd_lv_view_ref_sync(ref);
 }
 
 static void reset_counters(void) {
@@ -303,7 +303,7 @@ static void test_virtualization(void) {
 
     slot.items = g_big;
     slot.count = g_big_count;
-    (void)shrewd_basic_reflect_ref_set(&ref, &slot, sizeof(slot));
+    (void)shrewd_lv_view_ref_sync(&ref);
 
     /* 100 项,只该物化窗口那几个(±1 根撑高度的 spacer) */
     uint32_t kids = lv_obj_get_child_count(container);
@@ -323,7 +323,7 @@ static void test_virtualization(void) {
     big_set(50);
     slot.items = g_big;
     slot.count = g_big_count;
-    (void)shrewd_basic_reflect_ref_set(&ref, &slot, sizeof(slot));
+    (void)shrewd_lv_view_ref_sync(&ref);
     check(lv_obj_get_child_count(container) <= scrolled, "window still bounded after a shrink");
 }
 

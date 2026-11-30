@@ -62,7 +62,8 @@ static lv_obj_t *row_build(void *ctx, lv_obj_t *container, const void *item, voi
 
     /* 内容变化走反应式:绑 item 里的 ref,不用回 build。 */
     (void)shrewd_lv_view_bind_label_text(row->name_label, &row->dev->name);
-    (void)shrewd_lv_view_bind_label_text(row->battery_label, &row->dev->battery);
+    /* 电量是 int32 —— 绑数字,不是文本(§15:绑文本会被当 C 字符串读)。 */
+    (void)shrewd_lv_view_bind_label_int(row->battery_label, &row->dev->battery);
 
     lv_obj_add_event_cb(row->root, row_clicked, LV_EVENT_CLICKED, row);
     return row->root;
@@ -107,7 +108,7 @@ static int home_enter(shrewd_lv_view_page_t *base) {
     /* 结构变化走对账:把数据给上,列表自己增删复用。 */
     p->source.items = demo_devices;
     p->source.count = DEMO_DEVICE_COUNT;
-    return shrewd_basic_reflect_ref_set(&p->source_ref, &p->source, sizeof(p->source));
+    return shrewd_lv_view_ref_sync(&p->source_ref);
 }
 
 static const shrewd_lv_view_page_desc_t g_home_desc = {
@@ -127,11 +128,21 @@ static void detail_back(lv_event_t *e) {
     }
 }
 
+/** detail 的参数:设备 id(§8.2 —— 参数要有 reflect 描述,否则导航层会把它丢掉)。 */
+static const shrewd_basic_reflect_type_t g_i32 = {
+    .sb_refl_kind = SHREWD_BASIC_REFLECT_KIND_INT32,
+    .sb_refl_name = "int32",
+    .sb_refl_size = sizeof(int32_t),
+};
+
 static int detail_create(shrewd_lv_view_page_t *base, lv_obj_t *container, const void *params) {
     demo_detail_page_t *p = (demo_detail_page_t *)base;
     if (NULL != params) {
         int32_t id = *(const int32_t *)params;
-        p->dev = &demo_devices[id - 1];
+        /* **要校验范围** —— id 来自 --visit 和快照,不可信。 */
+        if ((1 <= id) && (id <= DEMO_DEVICE_COUNT)) {
+            p->dev = &demo_devices[id - 1];
+        }
     }
     /* v-model:本地 ref 交给 slider 与 gauge,父不写"更新"。 */
     p->level_val = (NULL != p->dev) ? p->dev->battery_val : 0;
@@ -190,7 +201,7 @@ int demo_detail_is_dirty(const demo_detail_page_t *p) {
 
 static const shrewd_lv_view_page_desc_t g_detail_desc = {
     .name = "detail",
-    .param_type = NULL,
+    .param_type = &g_i32,
     .release = SHREWD_LV_VIEW_RELEASE_DESTROY_ON_EXIT,
     .create = detail_create,
     .enter = detail_enter,

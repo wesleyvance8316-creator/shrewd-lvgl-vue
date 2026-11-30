@@ -1,8 +1,9 @@
 #!/bin/sh
 # Style gate for shrewd-lvgl-vue.
 #
-#   1. clang-format - every .c/.h must match .clang-format (*.h.in
-#      templates are excluded: they carry @VAR@ placeholders).
+#   1. clang-format - every .c/.h must match .clang-format (*.h.in and
+#      template/ are excluded: they carry @VAR@ placeholders, and clang-format
+#      mangles those).
 #   2. clang-tidy  - .clang-tidy rules (initializer completeness,
 #      braces around statements).
 #   3. condition parens - a multi-operand condition wraps each
@@ -31,6 +32,7 @@ for f in $(find library include tests tools \
     case "$f" in
         *.in) continue ;;
         tools/reflect_gen_golden*) continue ;;  # machine output, not hand code
+        template/*) continue ;;  # 带 @VAR@ 占位符,clang-format 会改坏它
     esac
     if ! "${CLANG_FORMAT:-clang-format}" --dry-run --Werror "$f" > /dev/null 2>&1; then
         echo "format drift: $f"

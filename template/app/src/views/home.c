@@ -9,7 +9,7 @@
 
 static int home_create(shrewd_lv_view_page_t *p, lv_obj_t *container, const void *params) {
     (void)params;
-    @APP_PREFIX @_home_t *self = (@APP_PREFIX @_home_t *)p;
+    @APP_PREFIX@_home_t *self = (@APP_PREFIX@_home_t *)p;
 
     lv_obj_t *root = lv_obj_create(container);
     lv_obj_set_size(root, LV_HOR_RES, LV_VER_RES);
@@ -40,7 +40,7 @@ static void home_destroy(shrewd_lv_view_page_t *p) {
     /* 绑定随 widget 自清(design.md §3),这里不用手动解绑。 */
 }
 
-const shrewd_lv_view_page_desc_t @APP_PREFIX @_home_desc = {
+const shrewd_lv_view_page_desc_t @APP_PREFIX@_home_desc = {
     .name = "home",
     .param_type = NULL,
     .create = home_create,
@@ -49,9 +49,9 @@ const shrewd_lv_view_page_desc_t @APP_PREFIX @_home_desc = {
     .destroy = home_destroy,
 };
 
-void @APP_PREFIX @_home_init(@APP_PREFIX @_home_t *p) {
+void @APP_PREFIX@_home_init(@APP_PREFIX@_home_t *p) {
     memset(p, 0, sizeof(*p));
-    p->base.desc = &@APP_PREFIX @_home_desc;
+    p->base.desc = &@APP_PREFIX@_home_desc;
     /* 状态:ref 指向同 struct 里的槽位。 */
     (void)shrewd_basic_reflect_ref_init(&p->title, p->title_buf, sizeof(p->title_buf));
     (void)snprintf(p->title_buf, sizeof(p->title_buf), "%s", "@APP_NAME@");

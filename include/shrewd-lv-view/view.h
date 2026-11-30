@@ -429,6 +429,12 @@ int shrewd_lv_view_bind(void *obj,
 /** label 的文本:单向。ref 槽位是 `char[N]`(design.md §5)。 */
 int shrewd_lv_view_bind_label_text(lv_obj_t *obj, shrewd_basic_reflect_ref_t *ref);
 
+/**
+ * label 显示**数字**:单向。ref 槽位是 `int32_t`,由框架格式化成十进制。
+ * 没有它的话,把 `int32_t` 直接交给 `bind_label_text` 会被当成 C 字符串读。
+ */
+int shrewd_lv_view_bind_label_int(lv_obj_t *obj, shrewd_basic_reflect_ref_t *ref);
+
 /** slider 的值:双向。ref 槽位是 `int32_t`。 */
 int shrewd_lv_view_bind_slider_value(lv_obj_t *obj, shrewd_basic_reflect_ref_t *ref);
 
@@ -508,6 +514,14 @@ int shrewd_lv_view_event_on(lv_obj_t *obj,
 void shrewd_lv_view_emits_dump(const shrewd_lv_view_emits_t *emits,
                                shrewd_lv_view_trace_fn out,
                                void *ctx);
+
+/**
+ * 把槽位里的现值**重新广播**一次。
+ *
+ * 等价于 `ref_set(ref, ref->slot, ref->size)`,但那种写法是 `memcpy(x, x, n)` ——
+ * **重叠拷贝是 UB**(§15)。这里走一个临时副本,哪儿都安全。
+ */
+int shrewd_lv_view_ref_sync(shrewd_basic_reflect_ref_t *ref);
 
 /*
  * ==========================================================================

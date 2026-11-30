@@ -55,15 +55,11 @@ static void test_state_is_source(void) {
           "create");
 
     (void)strncpy(card.title_buf, "changed", sizeof(card.title_buf) - 1);
-    check(SHREWD_BASIC_ERR_OK
-              == shrewd_basic_reflect_ref_set(&card.title, card.title_buf, sizeof(card.title_buf)),
-          "ref_set title");
+    check(SHREWD_BASIC_ERR_OK == shrewd_lv_view_ref_sync(&card.title), "ref_set title");
     check(0 == strcmp("changed", lv_label_get_text(card_label(&card))), "label follows state");
 
     card.level_val = 90;
-    check(SHREWD_BASIC_ERR_OK
-              == shrewd_basic_reflect_ref_set(&card.level, &card.level_val, sizeof(card.level_val)),
-          "ref_set level");
+    check(SHREWD_BASIC_ERR_OK == shrewd_lv_view_ref_sync(&card.level), "ref_set level");
     check(90 == lv_slider_get_value(card_slider(&card)), "slider follows state");
 }
 
@@ -92,9 +88,7 @@ static void test_dispose_cascades(void) {
 
     /* 绑定已随 widget 自清:再改状态不得触碰已删除的 widget。 */
     (void)strncpy(card.title_buf, "after-dispose", sizeof(card.title_buf) - 1);
-    check(SHREWD_BASIC_ERR_OK
-              == shrewd_basic_reflect_ref_set(&card.title, card.title_buf, sizeof(card.title_buf)),
-          "ref_set after dispose");
+    check(SHREWD_BASIC_ERR_OK == shrewd_lv_view_ref_sync(&card.title), "ref_set after dispose");
 }
 
 /* --- 5. 槽:父给内容,子决定何时何处调用(§7.5)---------------------- */
@@ -151,9 +145,7 @@ static void test_vmodel(void) {
 
     /* 父改数据 → 组件跟着变:父没写"更新" */
     external = 55;
-    check(SHREWD_BASIC_ERR_OK
-              == shrewd_basic_reflect_ref_set(&ext_ref, &external, sizeof(external)),
-          "ref_set");
+    check(SHREWD_BASIC_ERR_OK == shrewd_lv_view_ref_sync(&ext_ref), "ref_set");
     check(55 == lv_slider_get_value(card_slider(&card)), "slider follows the ref");
 
     /* 组件改 UI → 数据跟着变:父没听"事件" */

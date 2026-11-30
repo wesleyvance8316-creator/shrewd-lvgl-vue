@@ -26,7 +26,10 @@ int demo_card_create(demo_card_t *c,
         return SHREWD_LV_VIEW_ERR_ARG_INVALID;
     }
     if (NULL != params) {
-        (void)strncpy(c->title_buf, params->title, sizeof(c->title_buf) - 1);
+        /* title 可以不给(v-model 用法只传 level_ref),NULL 不许当成字符串读。 */
+        if (NULL != params->title) {
+            (void)strncpy(c->title_buf, params->title, sizeof(c->title_buf) - 1);
+        }
         c->level_val = params->level;
     }
 

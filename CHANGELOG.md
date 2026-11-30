@@ -19,6 +19,47 @@
   模态栈(标出当前分支、栈顶、widget 是否已建);`shrewd_lv_view_bind_count()`
   给泄漏排查用。框架不绑 stdio,一行文本交给调用方。
 
+### 新增(二轮审查带出来的两个能力缺口)
+
+- `shrewd_lv_view_bind_label_int()`:**把数字绑到 label**。没有它,`int32_t` 交给
+  `bind_label_text` 会被当成 C 字符串读(demo 的电量列就是这么坏的)。
+- `shrewd_lv_view_ref_sync()`:**安全地重广播槽位现值**。等价于
+  `ref_set(ref, ref->slot, size)`,但那种写法是 `memcpy(x, x, n)` —— 重叠拷贝是 UB。
+
+### 修复(二轮代码审查:测试 / 示例 / 脚手架)
+
+**脚手架(这两条让生成的工程根本编不过)**
+
+- **占位符写成了 `@APP_PREFIX @` / `@APP_GUARD @`**(多一个空格),而 `new-app.sh`
+  的 sed 只认 `@APP_PREFIX@` —— **每个生成的工程都编不过**,13 处字面量原样留着。
+- **`--bare` 生成的工程编不过**:删掉 home 之后 `app.c` 还 include 它、CMakeLists
+  还把 `src/views/home.c` 列进源文件。现在 home 在 CMake 里按"文件还在不在"决定
+  加不加,`--bare` 只负责删文件与摘引用。
+
+**示例 / 组件库**
+
+- **demo 点行进详情看不到那台设备**:`g_detail_desc.param_type` 是 NULL,导航层会把
+  参数丢掉,`create()` 永远拿到 NULL。已声明 int32 参数类型,并给 id **加了范围校验**
+  (`--visit` 与快照里的 id 不可信)。
+- **demo 的电量列显示的是乱码**:把 `int32_t` 绑给了 `bind_label_text`。改用新的
+  `bind_label_int`。
+- **`demo_card_create` 在 `title` 为 NULL 时崩**(只传 `level_ref` 的 v-model 用法)。
+- **`panel_summary_create` 失败路径留悬垂指针**,之后 dispose 会二次删除。
+- **`demo_tokens` 出厂是全 0**,不调 `demo_theme_init` 就做出高度 0 的卡片。
+  现在出厂即默认值,与 `demo_tokens_default` 同源。
+- **采集线程的 pthread 错误路径**:`pthread_create` 失败后 `stop` 还会去 join 一个
+  没启动过的句柄。原型的 `feed.c` 同病。
+- **采集线程的数据竞争**:它读 UI 线程也在写的 `battery_val`;`g_running` 也没同步。
+  改成 `_Atomic` + 采集线程用自己的计数。
+
+**工具 / 测试**
+
+- **`template/` 被排除出格式检查** —— clang-format 会把带 `@VAR@` 占位符的模板改坏
+  (之前 `home.h` 那处怪改动就是这么来的)。
+- `bench.c` 的注释说「不能删 box」,代码却删了 —— 对齐成不删。
+- **拿槽位当源的 `ref_set`**(`memcpy(x, x, n)`)全部改成 `ref_sync`,共 20 处。
+- `SHREWD_APP_BUILD_TESTS` 之前是个没人声明的 option,已补 `option(...)`。
+
 ### 修复(一轮代码审查清出来的 13 个)
 
 **崩溃 / 内存安全**

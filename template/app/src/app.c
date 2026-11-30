@@ -39,8 +39,8 @@ int app_boot(shrewd_lv_view_app_t *app) {
     if (SHREWD_LV_VIEW_ERR_OK != status) {
         return status;
     }
-    static @APP_PREFIX @_home_t home;
-    @APP_PREFIX @_home_init(&home);
+    static @APP_PREFIX@_home_t home;
+    @APP_PREFIX@_home_init(&home);
     return shrewd_lv_view_app_mount(app, &home.base, NULL);
 }
 

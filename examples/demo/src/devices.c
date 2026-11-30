@@ -8,6 +8,7 @@
 #include "devices.h"
 
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
@@ -15,7 +16,7 @@
 demo_device_t demo_devices[DEMO_DEVICE_COUNT];
 
 static pthread_t g_thread;
-static int g_running;
+static _Atomic int g_running; /* §15:stop 从别的线程写,别当普通 int */
 static shrewd_lv_view_bridge_t *g_bridge;
 
 void demo_devices_init(void) {
@@ -44,10 +45,9 @@ static void *feed_main(void *arg) {
     int round = 0;
     while (0 != g_running) {
         int i = round % DEMO_DEVICE_COUNT;
-        int32_t next = demo_devices[i].battery_val + 3;
-        if (100 < next) {
-            next = 10;
-        }
+        /* **不读共享的 battery_val** —— UI 线程也在写它,那是数据竞争(§15)。
+           采集线程用自己的计数决定这一轮给多少。 */
+        int32_t next = (int32_t)(10 + ((round * 3) % 90));
         /* 数据侧只投递:UI 线程的 drain 会去 ref_set。 */
         (void)shrewd_lv_view_bridge_post(g_bridge, &demo_devices[i].battery, &next, sizeof(next));
         round += 1;
@@ -61,9 +61,13 @@ int demo_feed_start(shrewd_lv_view_bridge_t *bridge) {
         return SHREWD_LV_VIEW_ERR_ARG_INVALID;
     }
     g_bridge = bridge;
+    if (0 != pthread_create(&g_thread, NULL, feed_main, NULL)) {
+        g_running = 0; /* 没起成就别让 stop 去 join 一个空句柄(§15) */
+        g_bridge = NULL;
+        return SHREWD_LV_VIEW_ERR_FULL;
+    }
     g_running = 1;
-    return (0 == pthread_create(&g_thread, NULL, feed_main, NULL)) ? SHREWD_LV_VIEW_ERR_OK
-                                                                   : SHREWD_LV_VIEW_ERR_FULL;
+    return SHREWD_LV_VIEW_ERR_OK;
 }
 
 void demo_feed_stop(void) {

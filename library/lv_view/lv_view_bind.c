@@ -120,6 +120,29 @@ int shrewd_lv_view_bind(void *obj,
 
 /* --- 便捷绑定:每个 widget/属性一张 target 表(design.md §6)---------- */
 
+static void label_int_write(void *obj, const void *value, size_t size, void *ctx) {
+    (void)ctx;
+    if (sizeof(int32_t) != size) {
+        return;
+    }
+    char buf[16];
+    (void)snprintf(buf, sizeof(buf), "%ld", (long)*(const int32_t *)value);
+    lv_label_set_text((lv_obj_t *)obj, buf);
+}
+
+static const shrewd_lv_view_target_t g_label_int = {
+    .write = label_int_write,
+    .read = NULL,
+    .changed_event = 0,
+};
+
+int shrewd_lv_view_bind_label_int(lv_obj_t *obj, shrewd_basic_reflect_ref_t *ref) {
+    if ((NULL == ref) || (sizeof(int32_t) != ref->size)) {
+        return SHREWD_LV_VIEW_ERR_ARG_INVALID;
+    }
+    return shrewd_lv_view_bind(obj, &g_label_int, ref);
+}
+
 static void label_text_write(void *obj, const void *value, size_t size, void *ctx) {
     (void)size;
     (void)ctx;
@@ -414,4 +437,20 @@ void shrewd_lv_view_emits_dump(const shrewd_lv_view_emits_t *emits,
                        (unsigned)emits->events[i].id);
         out(ctx, line);
     }
+}
+
+/* --- 重广播(§15:不要 memcpy(x, x, n))----------------------------- */
+
+int shrewd_lv_view_ref_sync(shrewd_basic_reflect_ref_t *ref) {
+    if ((NULL == ref) || (NULL == ref->slot) || (0 == ref->size)) {
+        return SHREWD_LV_VIEW_ERR_ARG_INVALID;
+    }
+    void *tmp = NULL;
+    if (SHREWD_BASIC_ERR_OK != shrewd_basic_platform_alloc(&tmp, ref->size)) {
+        return SHREWD_LV_VIEW_ERR_MEM_NOMEM;
+    }
+    (void)memcpy(tmp, ref->slot, ref->size);
+    int status = shrewd_basic_reflect_ref_set(ref, tmp, ref->size);
+    (void)shrewd_basic_platform_free(&tmp);
+    return status;
 }

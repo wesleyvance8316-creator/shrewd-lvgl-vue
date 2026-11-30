@@ -109,11 +109,11 @@ static void test_tab_bar_target(void) {
     check(is_checked(bar, 0) && !is_checked(bar, 1) && !is_checked(bar, 2), "branch 0 lit");
 
     branch = 2;
-    (void)shrewd_basic_reflect_ref_set(&ref, &branch, sizeof(branch));
+    (void)shrewd_lv_view_ref_sync(&ref);
     check(!is_checked(bar, 0) && !is_checked(bar, 1) && is_checked(bar, 2), "branch 2 lit");
 
     branch = 1;
-    (void)shrewd_basic_reflect_ref_set(&ref, &branch, sizeof(branch));
+    (void)shrewd_lv_view_ref_sync(&ref);
     check(!is_checked(bar, 0) && is_checked(bar, 1) && !is_checked(bar, 2), "branch 1 lit");
 }
 

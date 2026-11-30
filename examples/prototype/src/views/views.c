@@ -84,7 +84,7 @@ static int home_enter(shrewd_lv_view_page_t *p) {
     /* 激活时把当前数据源推给列表(结构变化)。 */
     h->list.items = h->devices;
     h->list.count = h->count;
-    return shrewd_basic_reflect_ref_set(&h->source, &h->list, sizeof(h->list));
+    return shrewd_lv_view_ref_sync(&h->source);
 }
 
 static void home_exit(shrewd_lv_view_page_t *p) {

@@ -78,8 +78,7 @@ static void test_composition(void) {
     check(10 == lv_slider_get_value(card_slider), "the other library's fragment reads the ref");
 
     level = 77;
-    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_set(&ref, &level, sizeof(level)),
-          "ref_set");
+    check(SHREWD_LV_VIEW_ERR_OK == shrewd_lv_view_ref_sync(&ref), "ref_set");
     check(77 == demo_gauge_get_value(panel.gauge), "widget follows across packages");
     check(77 == lv_slider_get_value(card_slider), "fragment follows across packages");
 

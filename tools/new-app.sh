@@ -127,8 +127,16 @@ else
 fi
 
 # --bare: drop the example view, keep the empty layout.
+# app.c 还引用着被删掉的 home(include / 实例 / mount)—— 一并摘掉,
+# 否则生成出来的工程根本编不过。
 if [ "$bare" -eq 1 ]; then
     rm -rf "$target/src/views/home.c" "$target/src/views/home.h"
+    sed -i \
+        -e '/#include "views\/home.h"/d' \
+        -e "/^[[:space:]]*static ${prefix}_home_t home;$/d" \
+        -e "/^[[:space:]]*${prefix}_home_init(&home);$/d" \
+        -e "s|return shrewd_lv_view_app_mount(app, &home.base, NULL);|return SHREWD_LV_VIEW_ERR_OK; /* --bare:自己 mount 第一个页面 */|" \
+        "$target/src/app.c"
 fi
 
 echo "created $target"

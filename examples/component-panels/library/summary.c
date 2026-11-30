@@ -50,6 +50,8 @@ int panel_summary_create(panel_summary_t *p,
 
     int status = demo_card_create(&p->card, p->root, &cp, &cs);
     if (SHREWD_LV_VIEW_ERR_OK != status) {
+        /* card.root 已经在这棵树里了 —— 先摘掉,否则 dispose 会二次删它。 */
+        p->card.root = NULL;
         lv_obj_delete(p->root);
         p->root = NULL;
         return status;
