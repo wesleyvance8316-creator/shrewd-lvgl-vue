@@ -137,6 +137,7 @@ static const shrewd_basic_reflect_type_t g_i32 = {
 
 static int detail_create(shrewd_lv_view_page_t *base, lv_obj_t *container, const void *params) {
     demo_detail_page_t *p = (demo_detail_page_t *)base;
+    p->dev = NULL; /* 越界/没参数时退回"detail"占位,不许沿用上一台设备(§15) */
     if (NULL != params) {
         int32_t id = *(const int32_t *)params;
         /* **要校验范围** —— id 来自 --visit 和快照,不可信。 */

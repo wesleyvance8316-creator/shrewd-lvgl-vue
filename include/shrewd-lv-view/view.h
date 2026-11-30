@@ -219,6 +219,14 @@ int shrewd_lv_view_nav_init(shrewd_lv_view_nav_t *nav,
                             size_t limit);
 
 /** 释放导航(含未销毁的 widget 树与参数副本)。 */
+/**
+ * 销毁导航:清栈、拆 widget、放掉登记表。
+ *
+ * **注意**:它会把 nav 内嵌的 ref(`current_name` / `current_branch`)一并清零。
+ * 如果壳的标题栏 / tab 高亮还绑着它们,**先拆掉那些绑定**(比如把壳的 widget
+ * 删掉)再 dispose,否则重跑 `shrewd_lv_view_nav_init` 会把订阅链丢掉,
+ * 标题从此不再跟随(§15)。
+ */
 void shrewd_lv_view_nav_dispose(shrewd_lv_view_nav_t *nav);
 
 void shrewd_lv_view_nav_set_guard(shrewd_lv_view_nav_t *nav,

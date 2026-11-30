@@ -26,6 +26,38 @@
 - `shrewd_lv_view_ref_sync()`:**安全地重广播槽位现值**。等价于
   `ref_set(ref, ref->slot, size)`,但那种写法是 `memcpy(x, x, n)` —— 重叠拷贝是 UB。
 
+### 修复(三轮代码审查)
+
+**内存安全**
+
+- **`binding_apply` / `list_apply` 的尾部写回是 use-after-free**:`target.write`
+  的回调可能同步把 widget(连带本绑定)删掉 —— 例如控件 setter 发事件、
+  事件处理器弹掉页面。现在 DELETE 钩子发现"正在写"就只标 `disposed`,
+  由 apply 那边**在回调返回后**收尾释放。
+- **激活半途失败会漏 widget 树**:`create()` 建完树才返回错误、或 `create` 成了
+  而 `enter` 失败,树会永远挂在 host 上、`desc->destroy` 也不跑。现在有 `entry_abort` 收尾。
+
+**语义**
+
+- **`stack_clear` 不再给失活层重复跑 `exit`**:只有**真活动**的那层栈顶还活动着,
+  其余分支的顶层早在 `switch_branch` 时就 exit 过。
+- **`nav_restore` 整体生效或整体不生效**:解析一半失败就**回滚成空栈** —— 断电
+  恢复拿到的正是半截文件,半截生效会留"幽灵页面",`persist.c` 说的
+  "坏文件不会半截生效"现在是真的。
+- **`nav_restore` 不再漏掉多余的分支栈**:快照里的分支比现在少时,多出来的
+  `entries` 数组会被释放(之前只有 dispose 够得着)。
+
+**其余**
+
+- **采集线程的时序**:`g_running` 必须在 `pthread_create` **之前**置 1,否则新线程
+  可能先跑起来读到 0、一次都不进循环就退出。
+- `bind_tab_bar` 补上 ref 宽度校验(与其余便捷绑定一致)。
+- 详情页的 id 越界时不再沿用上一台设备。
+- `stack_push` 的注释与代码不一致(说"旧栈顶先失活",实际是新页先激活)—— 已对齐,
+  并写清为什么是这个顺序。
+- **`nav_dispose` 的约定**:它会把 nav 内嵌的 ref 一并清零,壳的标题/tab 高亮若还
+  绑着,要先拆再 dispose(否则重跑 `nav_init` 会丢订阅链)。
+
 ### 修复(ASAN 进 CI 时顺带查出来的)
 
 - **测试从不调 `nav_dispose`** —— 6 个用例的 `stack->entries` 全漏着(每个 448

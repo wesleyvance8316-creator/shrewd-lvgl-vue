@@ -80,6 +80,18 @@ static void entry_deactivate(shrewd_lv_view_nav_entry_t *e) {
     }
 }
 
+/**
+ * 激活半途失败的收尾:create 可能已经把树建出来了,enter 也可能建完才失败 ——
+ * 两种都得把树还掉,否则它永远挂在 host 上,`desc->destroy` 也不会跑(§15)。
+ */
+static void entry_abort(shrewd_lv_view_nav_entry_t *e) {
+    entry_destroy(e); /* 建完了、enter 失败 */
+    if (NULL != e->page->root) {
+        lv_obj_delete(e->page->root); /* create 建到一半就返回了错误 */
+        e->page->root = NULL;
+    }
+}
+
 static void entry_free_params(shrewd_lv_view_nav_entry_t *e) {
     if (NULL != e->params) {
         void *p = e->params;
@@ -205,14 +217,14 @@ static lv_obj_t *nav_active_host(shrewd_lv_view_nav_t *nav) {
  * **只有当前顶层走 exit** —— 其余的早在被盖住那会儿就 exit 过了,再跑一遍就
  * 是"一次多了一次"(§6.2 的不变式)。它们直接 `entry_discard`。
  */
-static void stack_clear(shrewd_lv_view_nav_stack_t *stack) {
-    int top_is_active = 1;
+static void stack_clear(shrewd_lv_view_nav_stack_t *stack, int exit_top) {
+    int top_is_active = exit_top;
     while (0 < stack->count) {
         shrewd_lv_view_nav_entry_t *top = stack_top(stack);
         stack->count -= 1;
         if (0 != top_is_active) {
             top_is_active = 0;
-            entry_deactivate(top); /* 只有栈顶是活动页,它才该走 exit */
+            entry_deactivate(top);
         }
         entry_discard(top);
     }
@@ -264,7 +276,12 @@ static int params_copy(const shrewd_lv_view_page_desc_t *desc,
 /** 导航后刷新可绑定的导航状态(定义在 nav_init 之后)。 */
 static void nav_publish(shrewd_lv_view_nav_t *nav);
 
-/** 往栈里压一条并激活它(旧栈顶先失活)。 */
+/**
+ * 往栈里压一条并激活它。
+ *
+ * **先激活新页,成了才让旧栈顶失活** —— 反过来的话,create() 一失败旧页已经
+ * 退场了,回都回不去。代价是两棵树短暂同时挂着。
+ */
 static int stack_push(shrewd_lv_view_nav_t *nav,
                       shrewd_lv_view_nav_stack_t *stack,
                       lv_obj_t *host,
@@ -292,6 +309,7 @@ static int stack_push(shrewd_lv_view_nav_t *nav,
      */
     status = entry_activate(host, e);
     if (SHREWD_LV_VIEW_ERR_OK != status) {
+        entry_abort(e);
         entry_free_params(e);
         memset(e, 0, sizeof(*e));
         return status;
@@ -353,14 +371,17 @@ void shrewd_lv_view_nav_dispose(shrewd_lv_view_nav_t *nav) {
     if (NULL == nav) {
         return;
     }
+    /* 只有**真活动**的那层栈顶还活动着;别的分支的顶层早在 switch_branch 时
+       就 exit 过了,再跑一遍就违反"一次不多一次不少"(§15)。 */
+    shrewd_lv_view_nav_stack_t *active = nav_active(nav);
     for (size_t i = 0; i < nav->branch_count; ++i) {
-        stack_clear(&nav->branches[i]);
+        stack_clear(&nav->branches[i], (&nav->branches[i] == active));
         if (NULL != nav->branches[i].entries) {
             void *p = nav->branches[i].entries;
             (void)shrewd_basic_platform_free(&p);
         }
     }
-    stack_clear(&nav->modal);
+    stack_clear(&nav->modal, (&nav->modal == active));
     if (NULL != nav->modal.entries) {
         void *p = nav->modal.entries;
         (void)shrewd_basic_platform_free(&p);
@@ -658,6 +679,7 @@ int shrewd_lv_view_nav_replace(shrewd_lv_view_nav_t *nav,
     }
     status = entry_activate(nav_active_host(nav), top);
     if (SHREWD_LV_VIEW_ERR_OK != status) {
+        entry_abort(top);
         entry_free_params(top);
         memset(top, 0, sizeof(*top));
         stack->count -= 1;
@@ -866,20 +888,46 @@ int shrewd_lv_view_nav_restore(shrewd_lv_view_nav_t *nav, const void *buf, size_
     if ((SHREWD_LV_VIEW_NAV_BRANCHES < branch_count) || (branch_count <= current)) {
         return SHREWD_LV_VIEW_ERR_ARG_INVALID;
     }
+    shrewd_lv_view_nav_stack_t *active = nav_active(nav);
     for (size_t i = 0; i < nav->branch_count; ++i) {
-        stack_clear(&nav->branches[i]);
+        stack_clear(&nav->branches[i], (&nav->branches[i] == active));
     }
-    stack_clear(&nav->modal);
-    nav->branch_count = (size_t)branch_count;
-    nav->current = (size_t)current;
-    for (uint32_t i = 0; i < branch_count; ++i) {
-        int status = stack_snapshot_get(nav, &nav->branches[i], nav->host, &in, &left);
-        if (SHREWD_LV_VIEW_ERR_OK != status) {
-            return status;
+    stack_clear(&nav->modal, (&nav->modal == active));
+
+    /* 快照里的分支可能比现在少 —— 多出来的那些栈要先还掉,否则
+       nav_dispose 只走 branch_count 就够不着它们了(§15)。 */
+    for (size_t i = (size_t)branch_count; i < nav->branch_count; ++i) {
+        if (NULL != nav->branches[i].entries) {
+            void *p = nav->branches[i].entries;
+            (void)shrewd_basic_platform_free(&p);
+            nav->branches[i].entries = NULL;
+            nav->branches[i].capacity = 0;
         }
     }
-    int status = stack_snapshot_get(nav, &nav->modal, nav->modal_host, &in, &left);
+    nav->branch_count = (size_t)branch_count;
+    nav->current = (size_t)current;
+
+    /*
+     * **整体生效或整体不生效**。解析一半就返回错误的话,前面那几层已经挂上去
+     * 了 —— 断电恢复拿到的正是半截文件,那样就成了"幽灵首页"。
+     */
+    int status = SHREWD_LV_VIEW_ERR_OK;
+    for (uint32_t i = 0; i < branch_count; ++i) {
+        status = stack_snapshot_get(nav, &nav->branches[i], nav->host, &in, &left);
+        if (SHREWD_LV_VIEW_ERR_OK != status) {
+            break;
+        }
+    }
+    if (SHREWD_LV_VIEW_ERR_OK == status) {
+        status = stack_snapshot_get(nav, &nav->modal, nav->modal_host, &in, &left);
+    }
     if (SHREWD_LV_VIEW_ERR_OK != status) {
+        /* 回滚成空栈:宁可"从头开始",也不要一个半截的幽灵栈。 */
+        for (size_t i = 0; i < nav->branch_count; ++i) {
+            stack_clear(&nav->branches[i], 0);
+        }
+        stack_clear(&nav->modal, 0);
+        nav_publish(nav);
         return status;
     }
     /* 恢复完要**发布一次** —— 别的操作都发,漏了它,壳的标题与 tab 高亮

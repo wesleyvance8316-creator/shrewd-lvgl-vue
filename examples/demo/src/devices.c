@@ -61,12 +61,16 @@ int demo_feed_start(shrewd_lv_view_bridge_t *bridge) {
         return SHREWD_LV_VIEW_ERR_ARG_INVALID;
     }
     g_bridge = bridge;
+    /*
+     * **先置 1 再建线程** —— 反过来的话,新线程可能先跑起来读到 0,
+     * 循环一次都不进就退出了(§15)。失败再退回 0,并让 stop 别去 join。
+     */
+    g_running = 1;
     if (0 != pthread_create(&g_thread, NULL, feed_main, NULL)) {
-        g_running = 0; /* 没起成就别让 stop 去 join 一个空句柄(§15) */
+        g_running = 0;
         g_bridge = NULL;
         return SHREWD_LV_VIEW_ERR_FULL;
     }
-    g_running = 1;
     return SHREWD_LV_VIEW_ERR_OK;
 }
 

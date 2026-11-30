@@ -33,14 +33,35 @@ typedef struct shrewd_lv_view_binding {
     void *obj;
     void *scratch; /**< ref->size bytes, for target->read() */
     int applying;
+    /**
+     * write 的回调可能同步把 widget(连带本绑定)删掉 —— 那时**不能在回调返回后
+     * 再碰 b**。DELETE 钩子发现正在写,就只标 disposed,由 binding_apply 收尾释放。
+     */
+    int disposed;
 } shrewd_lv_view_binding_t;
 
 /** ref → widget。由 effect 驱动,ref_set 时同步跑(design.md §2)。 */
+static void binding_free(shrewd_lv_view_binding_t *b) {
+    shrewd_basic_reflect_effect_dispose(&b->effect);
+    void *scratch = b->scratch;
+    void *self = b;
+    (void)shrewd_basic_platform_free(&scratch);
+    (void)shrewd_basic_platform_free(&self);
+}
+
 static void binding_apply(void *ctx) {
     shrewd_lv_view_binding_t *b = (shrewd_lv_view_binding_t *)ctx;
     const void *value = shrewd_basic_reflect_ref_get(b->ref);
     b->applying = 1;
     b->target.write(b->obj, value, b->ref->size, b->target.ctx);
+    /*
+     * **回调返回后 b 可能已经没了** —— write 里发的事件若把页面弹掉,widget
+     * 连同本绑定都被删了。DELETE 钩子那时只标 disposed,由这里收尾。
+     */
+    if (0 != b->disposed) {
+        binding_free(b);
+        return;
+    }
     b->applying = 0;
 }
 
@@ -62,11 +83,12 @@ static void binding_delete(lv_event_t *e) {
     if (0 < g_live_bindings) {
         g_live_bindings -= 1;
     }
-    shrewd_basic_reflect_effect_dispose(&b->effect);
-    void *scratch = b->scratch;
-    void *self = b;
-    (void)shrewd_basic_platform_free(&scratch);
-    (void)shrewd_basic_platform_free(&self);
+    if (0 != b->applying) {
+        /* 正在 write 的回调里 —— 释放交回给 binding_apply,否则它写 b 就是 UAF。 */
+        b->disposed = 1;
+        return;
+    }
+    binding_free(b);
 }
 
 int shrewd_lv_view_bind(void *obj,
@@ -256,6 +278,9 @@ static const shrewd_lv_view_target_t g_tab_bar = {
 };
 
 int shrewd_lv_view_bind_tab_bar(lv_obj_t *bar, shrewd_basic_reflect_ref_t *ref) {
+    if ((NULL == ref) || (sizeof(uint32_t) != ref->size)) {
+        return SHREWD_LV_VIEW_ERR_ARG_INVALID; /* 与其余便捷绑定一致:宽度不对就拒 */
+    }
     return shrewd_lv_view_bind(bar, &g_tab_bar, ref);
 }
 

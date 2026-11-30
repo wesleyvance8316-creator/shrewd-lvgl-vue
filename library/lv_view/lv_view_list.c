@@ -35,6 +35,7 @@ typedef struct {
     size_t capacity;
     lv_obj_t *spacer; /**< 虚拟化:撑出滚动范围,不是子项 */
     int applying;     /**< 重入护栏:物化会动容器,可能带回 scroll 事件 */
+    int disposed;     /**< 对账期间容器被删:释放交回 list_apply 收尾 */
 } shrewd_lv_view_list_binding_t;
 
 /* --- 槽位表 ---------------------------------------------------------- */
@@ -120,21 +121,19 @@ static void list_child_delete(lv_event_t *e) {
 }
 
 /** 容器被删:整条绑定随它死(design.md §3)。 */
-static void list_binding_delete(lv_event_t *e) {
-    shrewd_lv_view_list_binding_t *b = (shrewd_lv_view_list_binding_t *)lv_event_get_user_data(e);
+static void list_binding_free(shrewd_lv_view_list_binding_t *b) {
     shrewd_basic_reflect_effect_dispose(&b->effect);
     /*
      * **先把子项上的清理钩子摘掉**。LVGL 删容器时,容器与子项的 DELETE 先后
      * 不由我们控制;若容器这条先跑、子项那条后跑,`list_child_delete` 就会去读
-     * 已经释放的绑定 —— use-after-free,后面是堆损坏(ASAN 实测)。
-     * 摘钩子时子项还活着;若顺序反过来,子项已经把自己那格置空了,这里跳过。
+     * 已经释放的绑定 —— use-after-free(ASAN 实测)。摘钩子时子项还活着;若顺序
+     * 反过来,子项已经把自己那格置空了,这里跳过。
      */
     for (size_t i = 0; i < b->count; ++i) {
         if (NULL != b->slots[i].child) {
             (void)lv_obj_remove_event_cb_with_user_data(b->slots[i].child, list_child_delete, b);
         }
     }
-    /* 子项随容器一起被 LVGL 删掉;这里释放框架持有的实例。 */
     for (size_t i = 0; i < b->count; ++i) {
         slot_release(b, &b->slots[i]);
     }
@@ -142,6 +141,15 @@ static void list_binding_delete(lv_event_t *e) {
     void *self = b;
     (void)shrewd_basic_platform_free(&scratch);
     (void)shrewd_basic_platform_free(&self);
+}
+
+static void list_binding_delete(lv_event_t *e) {
+    shrewd_lv_view_list_binding_t *b = (shrewd_lv_view_list_binding_t *)lv_event_get_user_data(e);
+    if (0 != b->applying) {
+        b->disposed = 1; /* 对账里:释放交回 list_apply */
+        return;
+    }
+    list_binding_free(b);
 }
 
 /** 取第 i 项的数据指针。 */
@@ -309,6 +317,11 @@ static void list_apply(void *ctx) {
     uint32_t last = 0;
     list_window(b, list, &first, &last);
     list_reconcile(b, list, first, last);
+    /* 对账里删容器会连 b 一起删 —— DELETE 钩子那时只标 disposed(§15)。 */
+    if (0 != b->disposed) {
+        list_binding_free(b);
+        return;
+    }
     b->applying = 0;
 }
 
