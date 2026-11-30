@@ -22,16 +22,14 @@ fi
 
 cd "$root"
 
-# HAVE_DOT 交给这里决定:机器上有 graphviz 就画图,没有就安静地不画,
-# 免得刷一屏 "problems opening map file"。
+# HAVE_DOT 由 Doxyfile 默认成 NO(没有 graphviz 也不会报 "dot: not found");
+# 机器上真有 dot,这里才追加一行把它打开。
 cfg=build/docs/Doxyfile.run
 mkdir -p build/docs
 {
     cat doxygen/Doxyfile
     if command -v dot >/dev/null 2>&1; then
         echo "HAVE_DOT = YES"
-    else
-        echo "HAVE_DOT = NO"
     fi
 } > "$cfg"
 doxygen "$cfg"

@@ -50,5 +50,7 @@ USE_MDFILE_AS_MAINPAGE   = docs/guide.md
 OPTIMIZE_OUTPUT_FOR_C   = YES
 CPP_CLI_SUPPORT         = NO
 
-# HAVE_DOT 由 tools/build-docs.sh 按机器上有没有 graphviz 决定 —— 没有就不画
-# 调用/包含图,也不刷警告。想强制开:自己跑 doxygen 时加 HAVE_DOT = YES。
+# **默认不画图** —— 没有 graphviz 的机器上直接跑 `doxygen doxygen/Doxyfile`
+# 不该报 "dot: not found"。机器上有 dot 的话,`tools/build-docs.sh` 会在生成的
+# 配置里追加一行 `HAVE_DOT = YES` 把它打开;想自己开也照这样加。
+HAVE_DOT                  = NO
