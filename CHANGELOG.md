@@ -26,6 +26,43 @@
 - `shrewd_lv_view_ref_sync()`:**安全地重广播槽位现值**。等价于
   `ref_set(ref, ref->slot, size)`,但那种写法是 `memcpy(x, x, n)` —— 重叠拷贝是 UB。
 
+### 修复(四轮代码审查,含 valgrind 实测的 use-after-free)
+
+**内存安全**
+
+- **`binding_apply` 会在 effect 运行中释放它自己** —— 绑定里嵌着 effect,而
+  `react_effect_run` 在 fn 返回后还要写 `effect->react_flags`。上一轮的"延后释放"
+  改得不彻底(valgrind 实测仍在读写已释放的 `react_flags`)。现在改成**挂进待释放
+  队列**,在下一个安全点(新一轮绑定开始 / `shrewd_lv_view_bind_gc()` / `app_step`)统一放。
+- **`changed_event == 0` 被 LVGL 当成 `LV_EVENT_ALL`** —— 通用 `shrewd_lv_view_bind`
+  若给了 `read` 却不给事件,读回会在每次绘制/删除时都跑一遍,删除那次还会摸到刚
+  释放的绑定。现在**没给事件就当单向**。
+
+**语义**
+
+- **`pop_until` 遇守卫 CONSUME 会死循环** —— `nav_pop` 被吃掉时返回 OK 但深度不变,
+  循环就一直弹同一个。现在认出"深度没变"就收手。
+- **`nav_pop` 忽略 GUARD_REDIRECT** —— 守卫说改道却被当成放行。现在改道到
+  `req.redirect`,没给目标就拒绝这次 pop。
+- **`switch_branch` 不问守卫** —— tab 一点就把没保存的改动丢了。现在换分支也算
+  "离开当前页",问一次守卫。
+- **`nav_replace` 失败后没把下一层重新激活** —— 那层还藏着,界面空白,下次 pop
+  还会把 exit 跑第二次。现在退层后重新激活新的栈顶。
+- **`enforce_cache` 在模态压着时会拆掉分支顶层** —— 它虽然被盖住但还活动着。
+  现在两个都算受保护。
+
+**示例 / 工具**
+
+- **原型的设备列表一直是空的**:`home_at`/`home_key` 把 `home_page_t *` 强转成
+  `home_source_t *`,等于拿 `base.desc` 当 `device_t **` 读。**进程仍退出 0,CI 看不出来**。
+- **原型的采集线程**:`g_running` 没同步(数据竞争)、`pthread_create` 失败后
+  `stop` 还去 join 空句柄 —— 同 demo 那两条。
+- 两个示例的收尾顺序:`nav_dispose` 前后壳的 widget 要拆,否则重跑 `nav_init`
+  会丢订阅链。
+- `bench.c` 里"删了会崩"的注释已过时(根因是 lv_conf 不一致,已定位并加门禁),
+  改成不误导人的说法。
+- 已被外部删过的行不再二次 `teardown`;写回回调注册失败不再**静默降级成单向**。
+
 ### 修复(三轮代码审查)
 
 **内存安全**

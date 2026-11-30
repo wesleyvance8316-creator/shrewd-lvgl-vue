@@ -133,13 +133,15 @@ static void enforce_cache(shrewd_lv_view_nav_t *nav) {
     stacks[nstacks++] = &nav->modal;
 
     shrewd_lv_view_nav_entry_t *active = stack_top(nav_active(nav));
+    /* 模态压着时,分支顶层虽然被盖住但**还活动着**(没 exit)—— 也不能拆。 */
+    shrewd_lv_view_nav_entry_t *branch_top = stack_top(&nav->branches[nav->current]);
 
     for (;;) {
         shrewd_lv_view_nav_entry_t *victim = NULL;
         for (size_t s = 0; s < nstacks; ++s) {
             for (size_t i = 0; i < stacks[s]->count; ++i) {
                 shrewd_lv_view_nav_entry_t *e = &stacks[s]->entries[i];
-                if ((0 == e->built) || (e == active)) {
+                if ((0 == e->built) || (e == active) || (e == branch_top)) {
                     continue;
                 }
                 if (SHREWD_LV_VIEW_RELEASE_CACHE != e->page->desc->release) {
@@ -471,6 +473,22 @@ int shrewd_lv_view_nav_switch_branch(shrewd_lv_view_nav_t *nav, size_t branch) {
     if (branch == nav->current) {
         return SHREWD_LV_VIEW_ERR_OK;
     }
+    /*
+     * 换分支也是"离开当前页"(§6.7)—— 不问守卫的话,tab 一点就把没保存的
+     * 改动丢掉,push/pop 那边守住了也白守(§15)。
+     */
+    {
+        shrewd_lv_view_nav_stack_t *target_stack = &nav->branches[branch];
+        shrewd_lv_view_nav_entry_t *target_top = stack_top(target_stack);
+        shrewd_lv_view_page_t *redirect = NULL;
+        shrewd_lv_view_guard_result_t verdict
+            = nav_check(nav, (NULL != target_top) ? target_top->page : NULL, &redirect);
+        if ((SHREWD_LV_VIEW_GUARD_CANCEL == verdict) || (SHREWD_LV_VIEW_GUARD_CONSUME == verdict)
+            || (SHREWD_LV_VIEW_GUARD_REDIRECT == verdict)) {
+            /* 分支切换上不支持改道:守卫要改道就当它不想让走。 */
+            return SHREWD_LV_VIEW_ERR_NAV_CANCELLED;
+        }
+    }
     /* 换分支 = 旧分支失活,新分支激活。**不产生历史**(§6.9)。 */
     shrewd_lv_view_nav_entry_t *old = stack_top(&nav->branches[nav->current]);
     if (branch >= nav->branch_count) {
@@ -557,6 +575,11 @@ int shrewd_lv_view_nav_pop(shrewd_lv_view_nav_t *nav) {
     if (SHREWD_LV_VIEW_GUARD_CONSUME == verdict) {
         return SHREWD_LV_VIEW_ERR_OK;
     }
+    if (SHREWD_LV_VIEW_GUARD_REDIRECT == verdict) {
+        /* 改道:守卫说了要去别的页面,那就别退栈了(§15)。 */
+        return (NULL != redirect) ? shrewd_lv_view_nav_replace(nav, redirect, NULL)
+                                  : SHREWD_LV_VIEW_ERR_NAV_CANCELLED;
+    }
     entry_deactivate(top);
     /*
      * **出栈即销毁**。释放策略管的是"被盖住"那一下(§6.5);条目真走了,
@@ -583,9 +606,17 @@ int shrewd_lv_view_nav_pop_until(shrewd_lv_view_nav_t *nav,
             /* 命中即停。新栈顶的激活由 nav_pop 做过,这里不能再来一次。 */
             return SHREWD_LV_VIEW_ERR_OK;
         }
+        size_t before = shrewd_lv_view_nav_depth(nav);
         int status = shrewd_lv_view_nav_pop(nav);
         if (SHREWD_LV_VIEW_ERR_OK != status) {
             return status;
+        }
+        /*
+         * **守卫 CONSUME 时 nav_pop 返回 OK 但深度没变** —— 不认出来就一直
+         * 弹同一个,死循环(§15)。深度没变就说明这次被吃掉了,收手。
+         */
+        if (before == shrewd_lv_view_nav_depth(nav)) {
+            return SHREWD_LV_VIEW_ERR_NAV_CANCELLED;
         }
     }
     return SHREWD_LV_VIEW_ERR_NAV_EMPTY;
@@ -683,6 +714,11 @@ int shrewd_lv_view_nav_replace(shrewd_lv_view_nav_t *nav,
         entry_free_params(top);
         memset(top, 0, sizeof(*top));
         stack->count -= 1;
+        /* 退了一层,得把新的栈顶**重新激活**,否则它还藏着/已经拆了(§15)。 */
+        shrewd_lv_view_nav_entry_t *now = stack_top(stack);
+        if (NULL != now) {
+            (void)entry_activate(nav_active_host(nav), now);
+        }
         nav_publish(nav);
         return status;
     }

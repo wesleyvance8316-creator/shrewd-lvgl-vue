@@ -118,6 +118,7 @@ void shrewd_lv_view_app_set_bridge(shrewd_lv_view_app_t *app, shrewd_lv_view_bri
 }
 
 int shrewd_lv_view_app_step(shrewd_lv_view_app_t *app) {
+    shrewd_lv_view_bind_gc(); /* 攒下的待释放绑定,这里也是安全点 */
     if (NULL == app) {
         return SHREWD_LV_VIEW_ERR_ARG_INVALID;
     }

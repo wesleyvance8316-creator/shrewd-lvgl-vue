@@ -38,7 +38,30 @@ typedef struct shrewd_lv_view_binding {
      * 再碰 b**。DELETE 钩子发现正在写,就只标 disposed,由 binding_apply 收尾释放。
      */
     int disposed;
+    void *pending_next; /**< 待释放队列:write 回调里删 widget 时用 */
 } shrewd_lv_view_binding_t;
+
+/*
+ * **不能在 effect 运行中释放绑定** —— 绑定里嵌着 effect,而 `react_effect_run`
+ * 在 fn 返回后还要写 `effect->react_flags`。所以 DELETE 钩子只把绑定挂进待释放
+ * 队列,等下一个安全点(新一轮绑定开始 / `bind_gc`)再放(§15)。
+ */
+static shrewd_lv_view_binding_t *g_pending_free;
+
+static void binding_free(shrewd_lv_view_binding_t *b);
+
+static void binding_drain_pending(void) {
+    while (NULL != g_pending_free) {
+        shrewd_lv_view_binding_t *b = g_pending_free;
+        g_pending_free = (shrewd_lv_view_binding_t *)b->pending_next;
+        b->pending_next = NULL;
+        binding_free(b);
+    }
+}
+
+void shrewd_lv_view_bind_gc(void) {
+    binding_drain_pending();
+}
 
 /** ref → widget。由 effect 驱动,ref_set 时同步跑(design.md §2)。 */
 static void binding_free(shrewd_lv_view_binding_t *b) {
@@ -51,15 +74,17 @@ static void binding_free(shrewd_lv_view_binding_t *b) {
 
 static void binding_apply(void *ctx) {
     shrewd_lv_view_binding_t *b = (shrewd_lv_view_binding_t *)ctx;
+    /* 上一轮 effect 已经返回,这里是安全点:先把攒下的释放掉。 */
+    binding_drain_pending();
     const void *value = shrewd_basic_reflect_ref_get(b->ref);
     b->applying = 1;
     b->target.write(b->obj, value, b->ref->size, b->target.ctx);
     /*
      * **回调返回后 b 可能已经没了** —— write 里发的事件若把页面弹掉,widget
-     * 连同本绑定都被删了。DELETE 钩子那时只标 disposed,由这里收尾。
+     * 连同本绑定都被删了。DELETE 钩子那时只把它挂进待释放队列,**这里只把
+     * 标志归位,不再碰 b 以外的东西**;真释放留给下一个安全点。
      */
     if (0 != b->disposed) {
-        binding_free(b);
         return;
     }
     b->applying = 0;
@@ -84,8 +109,10 @@ static void binding_delete(lv_event_t *e) {
         g_live_bindings -= 1;
     }
     if (0 != b->applying) {
-        /* 正在 write 的回调里 —— 释放交回给 binding_apply,否则它写 b 就是 UAF。 */
+        /* 正在 write 的回调里 —— 挂进队列,等安全点再放(见文件头)。 */
         b->disposed = 1;
+        b->pending_next = (void *)g_pending_free;
+        g_pending_free = b;
         return;
     }
     binding_free(b);
@@ -133,10 +160,23 @@ int shrewd_lv_view_bind(void *obj,
         (void)shrewd_basic_platform_free(&slot);
         return status;
     }
-    if (NULL != target->read) {
-        (void)lv_obj_add_event_cb((lv_obj_t *)obj, binding_changed, target->changed_event, b);
+    /*
+     * **`changed_event == 0` 是"没有触发事件"= 单向**。LVGL 把 0 当
+     * `LV_EVENT_ALL`,那样读回会在每次绘制/删除时都跑一遍 —— 删除那次还会
+     * 摸到刚被释放的绑定(§15)。所以没给事件就当单向,不挂回调。
+     */
+    if ((NULL != target->read) && (0 != target->changed_event)) {
+        if (NULL
+            == lv_obj_add_event_cb((lv_obj_t *)obj, binding_changed, target->changed_event, b)) {
+            /* 挂不上写回回调就别装成双向 —— 悄悄降级会让人查半天(§15)。 */
+            (void)lv_obj_remove_event_cb_with_user_data((lv_obj_t *)obj, binding_delete, b);
+            binding_free(b);
+            return SHREWD_LV_VIEW_ERR_MEM_NOMEM;
+        }
     }
     g_live_bindings += 1;
+    /* 这里已经是安全点(effect_init 的 effect 已返回),顺手放一批。 */
+    binding_drain_pending();
     return SHREWD_LV_VIEW_ERR_OK;
 }
 

@@ -4,10 +4,12 @@
 #include "feed.h"
 
 #include <pthread.h>
+#include <stdatomic.h>
 #include <unistd.h>
 
 static pthread_t g_thread;
-static int g_running;
+static _Atomic int g_running; /* stop 从别的线程写 */
+static int g_started;
 static shrewd_lv_view_bridge_t *g_bridge;
 static device_t *g_device;
 
@@ -30,11 +32,21 @@ int feed_start(shrewd_lv_view_bridge_t *bridge, device_t *device) {
     g_bridge = bridge;
     g_device = device;
     g_running = 1;
-    return (0 == pthread_create(&g_thread, NULL, feed_main, NULL)) ? SHREWD_LV_VIEW_ERR_OK
-                                                                   : SHREWD_LV_VIEW_ERR_MEM_NOMEM;
+    if (0 != pthread_create(&g_thread, NULL, feed_main, NULL)) {
+        /* 没起成:退回标志,**并让 stop 别去 join 一个空句柄**(§15)。 */
+        g_running = 0;
+        g_bridge = NULL;
+        return SHREWD_LV_VIEW_ERR_MEM_NOMEM;
+    }
+    g_started = 1;
+    return SHREWD_LV_VIEW_ERR_OK;
 }
 
 void feed_stop(void) {
+    if (0 == g_started) {
+        return;
+    }
     g_running = 0;
     (void)pthread_join(g_thread, NULL);
+    g_started = 0;
 }

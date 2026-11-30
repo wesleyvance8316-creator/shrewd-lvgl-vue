@@ -35,8 +35,23 @@ typedef struct {
     size_t capacity;
     lv_obj_t *spacer; /**< 虚拟化:撑出滚动范围,不是子项 */
     int applying;     /**< 重入护栏:物化会动容器,可能带回 scroll 事件 */
-    int disposed;     /**< 对账期间容器被删:释放交回 list_apply 收尾 */
+    int disposed;     /**< 对账期间容器被删:释放挂到待释放队列 */
+    void *pending_next;
 } shrewd_lv_view_list_binding_t;
+
+/* 同 bind:对账可能在 effect 运行中删容器,那时不能 free(§15)。 */
+static shrewd_lv_view_list_binding_t *g_list_pending;
+
+static void list_binding_free(shrewd_lv_view_list_binding_t *b);
+
+static void list_drain_pending(void) {
+    while (NULL != g_list_pending) {
+        shrewd_lv_view_list_binding_t *b = g_list_pending;
+        g_list_pending = (shrewd_lv_view_list_binding_t *)b->pending_next;
+        b->pending_next = NULL;
+        list_binding_free(b);
+    }
+}
 
 /* --- 槽位表 ---------------------------------------------------------- */
 
@@ -135,6 +150,11 @@ static void list_binding_free(shrewd_lv_view_list_binding_t *b) {
         }
     }
     for (size_t i = 0; i < b->count; ++i) {
+        /* child 为空 = 那一行已经被外部删过、list_child_delete 收过了,
+           再 teardown 就是第二次(§15)。 */
+        if (NULL == b->slots[i].child) {
+            continue;
+        }
         slot_release(b, &b->slots[i]);
     }
     void *scratch = b->slots;
@@ -146,7 +166,9 @@ static void list_binding_free(shrewd_lv_view_list_binding_t *b) {
 static void list_binding_delete(lv_event_t *e) {
     shrewd_lv_view_list_binding_t *b = (shrewd_lv_view_list_binding_t *)lv_event_get_user_data(e);
     if (0 != b->applying) {
-        b->disposed = 1; /* 对账里:释放交回 list_apply */
+        b->disposed = 1;
+        b->pending_next = (void *)g_list_pending;
+        g_list_pending = b;
         return;
     }
     list_binding_free(b);
@@ -313,13 +335,16 @@ static void list_apply(void *ctx) {
     if (NULL != b->spacer) {
         lv_obj_set_size(b->spacer, 1, (int32_t)list->count * b->desc->item_height);
     }
+    list_drain_pending(); /* 上一轮 effect 已返回,这里是安全点 */
     uint32_t first = 0;
     uint32_t last = 0;
     list_window(b, list, &first, &last);
     list_reconcile(b, list, first, last);
-    /* 对账里删容器会连 b 一起删 —— DELETE 钩子那时只标 disposed(§15)。 */
+    /*
+     * 对账里删容器会连 b 一起删 —— DELETE 钩子那时只挂进待释放队列。
+     * **这里不能 free**:绑定里嵌着正在跑的 effect(§15)。
+     */
     if (0 != b->disposed) {
-        list_binding_free(b);
         return;
     }
     b->applying = 0;

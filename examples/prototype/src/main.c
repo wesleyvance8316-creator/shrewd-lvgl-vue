@@ -111,6 +111,9 @@ int main(void) {
     feed_stop();
     shrewd_lv_view_bridge_dispose(&bridge);
     shrewd_lv_view_nav_dispose(&app.nav);
+    /* 壳的 widget 最后删:它绑着 nav 的 ref,顺序反过来会在
+       重跑 nav_init 时丢订阅链(view.h 的约定)。 */
+    lv_obj_delete(shell.root);
     printf("prototype: ok\n");
     return 0;
 }

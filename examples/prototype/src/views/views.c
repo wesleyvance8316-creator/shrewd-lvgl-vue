@@ -17,14 +17,19 @@ typedef struct {
     uint32_t count;
 } home_source_t;
 
+/*
+ * **ctx 是 bind_list 传进来的那个**(`home_page_t *`,见 home_create 最后一行),
+ * 不是 `home_source_t *` —— 转错了就等于拿 `base.desc` 当 `device_t **` 读,
+ * 列表一条都建不出来(§15:进程仍退出 0,CI 看不出来)。
+ */
 static const void *home_at(void *ctx, uint32_t i) {
-    home_source_t *s = (home_source_t *)ctx;
-    return s->devices[i]; /* 返回 device_t * */
+    home_page_t *h = (home_page_t *)ctx;
+    return h->devices[i]; /* 返回 device_t * */
 }
 
 static uint32_t home_key(void *ctx, uint32_t i) {
-    home_source_t *s = (home_source_t *)ctx;
-    return (uint32_t)s->devices[i]->id;
+    home_page_t *h = (home_page_t *)ctx;
+    return (uint32_t)h->devices[i]->id;
 }
 
 /*

@@ -336,7 +336,12 @@ typedef struct shrewd_lv_view_app {
     size_t plugin_count;
 } shrewd_lv_view_app_t;
 
-/** Bind the app to a display. Creates the page host on the active screen. */
+/**
+ * 把应用接到显示上。它会在活动屏上建一个全屏 **页面容器** 并挂到 `nav->host`。
+ *
+ * **随后若用壳**,`shrewd_lv_view_shell_create` 会把 `nav->host` 改指到壳的内容区,
+ * 这里建的那个就成了多余的一层(§15)。要么只用其一,要么自己删掉它。
+ */
 int shrewd_lv_view_app_init(shrewd_lv_view_app_t *app, lv_display_t *display);
 
 /** Register a component library; its init runs immediately. */
@@ -553,6 +558,15 @@ void shrewd_lv_view_nav_dump(const shrewd_lv_view_nav_t *nav,
  * 随 widget 删除自清(design.md §3),所以删完不掉就是有东西没删。
  */
 size_t shrewd_lv_view_bind_count(void);
+
+/**
+ * 把攒下的待释放绑定放掉。
+ *
+ * `write` 的回调里删 widget 时,绑定**不能当场释放**(它嵌着正在跑的 effect)。
+ * 框架会在下一轮绑定开始时自动收;`app_step` 也会收。**长跑进程 / 测试**可以
+ * 自己调一次,免得攒着。
+ */
+void shrewd_lv_view_bind_gc(void);
 
 /*
  * ==========================================================================

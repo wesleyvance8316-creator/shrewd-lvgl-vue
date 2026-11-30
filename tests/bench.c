@@ -307,11 +307,10 @@ static void bench_time(void) {
 /* --- 4. ref_set 传播(放最后,box 不删)------------------------------- */
 
 /*
- * **已知问题(design.md §16)**:大批绑定 widget 被删掉之后,再新建 widget 会在
- * `lv_theme_apply → lv_obj_add_style` 里读 NULL 崩掉。已排除:不是 LVGL 池耗尽
- * (64KB→512KB 一样崩)、纯 LVGL 同样模式(DELETE 钩子里 free + effect_dispose)
- * 不崩、ASAN 对我们的堆没有任何报告。**所以这里的 box 不删**,免得把后面的
- * 测量和整个用例拖垮;这条路径要单独查。
+ * 这里的 box **故意不删** —— 之前这里写着"删了会崩",那条已经查清:
+ * 真因是 `config/lv_conf.h` 与已安装的 lvgl 不一致(ABI 配置),CMakeLists 有
+ * 一致性门禁会咬,见 docs/benchmarks.md §4。留着不删只是免得多一轮 create/
+ * destroy 干扰测量,不是在绕崩溃。
  */
 static void bench_ref_set(void) {
     printf("== ref_set 传播(绑定越多越贵)==\n");
