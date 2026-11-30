@@ -106,6 +106,7 @@ static void test_passthrough(void) {
     check(0 == strcmp("SHREWD_BASIC_ERR_MEM_NOMEM", shrewd_lv_view_error_name(status)),
           "error_name still names it as the basic code");
     check(0 == shrewd_lv_view_nav_depth(&nav), "nothing pushed on failure");
+    shrewd_lv_view_nav_dispose(&nav);
 }
 
 /* --- 4. 本仓自己的检查仍用本仓的码 ---------------------------------- */
@@ -119,6 +120,7 @@ static void test_own_codes(void) {
               == shrewd_lv_view_nav_init(&nav, lv_screen_active(), lv_layer_top(), 0),
           "nav_init");
     check(SHREWD_LV_VIEW_ERR_NAV_EMPTY == shrewd_lv_view_nav_pop(&nav), "own state code");
+    shrewd_lv_view_nav_dispose(&nav);
 }
 
 int main(void) {

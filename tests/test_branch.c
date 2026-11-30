@@ -100,6 +100,7 @@ static void test_branches_are_independent(void) {
     check(2 == shrewd_lv_view_nav_depth(&nav), "branch 0 stack intact");
     check(&b.base == shrewd_lv_view_nav_top(&nav), "branch 0 top is b");
     check(2 == b.enter_calls, "b re-entered without rebuild");
+    shrewd_lv_view_nav_dispose(&nav);
 }
 
 /* --- 2. 模态叠在最上,可嵌套 ---------------------------------------- */
@@ -142,6 +143,7 @@ static void test_modal_stack(void) {
     check(0 == shrewd_lv_view_nav_in_modal(&nav), "back to branch");
     check(&base.base == shrewd_lv_view_nav_top(&nav), "top is base again");
     check(1 == shrewd_lv_view_nav_depth(&nav), "branch depth unchanged");
+    shrewd_lv_view_nav_dispose(&nav);
 }
 
 /* --- 3. 模态压着时不能换分支 ---------------------------------------- */
@@ -167,6 +169,7 @@ static void test_modal_blocks_branch_switch(void) {
     check(SHREWD_LV_VIEW_ERR_OK == shrewd_lv_view_nav_pop(&nav), "close modal");
     check(SHREWD_LV_VIEW_ERR_OK == shrewd_lv_view_nav_switch_branch(&nav, 1),
           "switch_branch allowed after modal closes");
+    shrewd_lv_view_nav_dispose(&nav);
 }
 
 int main(void) {

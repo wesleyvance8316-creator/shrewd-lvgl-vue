@@ -126,6 +126,7 @@ static void test_round_trip(void) {
     check(SHREWD_LV_VIEW_ERR_OK == shrewd_lv_view_nav_pop(&nav), "pop");
     check(&b.base == shrewd_lv_view_nav_top(&nav), "top is settings");
     check(7 == b.param, "params survive the round trip");
+    shrewd_lv_view_nav_dispose(&nav);
 }
 
 /* --- 2. 未知页面名:恢复失败 ------------------------------------------ */
@@ -155,6 +156,7 @@ static void test_unknown_page(void) {
           "restore fails: page not registered");
     check(0 == shrewd_lv_view_nav_depth(&nav), "stack stays empty");
     free(buf);
+    shrewd_lv_view_nav_dispose(&nav);
 }
 
 /* --- 3. 坏快照:恢复失败 --------------------------------------------- */
@@ -181,6 +183,7 @@ static void test_corrupt_snapshot(void) {
     check(SHREWD_LV_VIEW_ERR_ARG_INVALID == shrewd_lv_view_nav_restore(&nav, buf, size - 1),
           "truncated snapshot rejected");
     free(buf);
+    shrewd_lv_view_nav_dispose(&nav);
 }
 
 /* --- 恢复完要 publish:壳的标题得跟上(§15 修正)------------------- */
@@ -218,6 +221,8 @@ static void test_restore_publishes(void) {
     check(SHREWD_LV_VIEW_ERR_OK == shrewd_lv_view_nav_restore(&nav2, buf, need), "restore");
     check(0 == strcmp(g_desc_detail.name, nav2.current_name_buf),
           "the title is republished after restore");
+    shrewd_lv_view_nav_dispose(&nav);
+    shrewd_lv_view_nav_dispose(&nav2);
 }
 
 int main(void) {

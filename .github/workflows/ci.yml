@@ -52,6 +52,24 @@ jobs:
       - name: Test the framework
         run: ctest --test-dir build --output-on-failure
 
+      # AddressSanitizer:两轮审查抓到的 UAF / 越界 / 双重释放,**本该由它自动
+      # 发现**,不该靠人跑。变异验证过:引入一个 double-free 会立刻红。
+      #
+      # detect_leaks=0 —— shrewd_basic_dbus_mount 有已知泄漏(4 字节 store,
+      # unmount/destroy 后仍在),那是 **shrewd-basic** 的问题、被 versions.lock
+      # 钉住;开着会让门禁天天红。待那边修好、钉子往前挪,再改回 1。
+      #
+      # allocator_may_return_null=1 —— test_errors.c 会故意申请 SIZE_MAX 来验
+      # 错误码透传,ASAN 默认把超大分配当错误报。
+      - name: Tests under AddressSanitizer
+        run: |
+          cmake -S . -B build-asan -DCMAKE_PREFIX_PATH=${{ env.PREFIX }} \
+                -DCMAKE_C_FLAGS="-fsanitize=address -fno-omit-frame-pointer -g" \
+                -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address"
+          cmake --build build-asan -j
+          ASAN_OPTIONS=allocator_may_return_null=1:detect_leaks=0:halt_on_error=1 \
+              ctest --test-dir build-asan --output-on-failure
+
       # 框架自己也装进同一个 prefix:消费者靠 find_package 找它,
       # 少了这步组件库和原型都编不过。
       - name: Install the framework

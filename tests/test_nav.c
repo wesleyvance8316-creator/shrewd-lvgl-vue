@@ -117,6 +117,7 @@ static void test_four_stages(void) {
     check(2 == a.enter_calls, "a: re-enter on pop");
     check(2 == a.create_calls, "a: rebuilt after destroy");
     check(1 == shrewd_lv_view_nav_depth(&nav), "depth 1");
+    shrewd_lv_view_nav_dispose(&nav);
 }
 
 /* --- 2. 释放策略:常驻不销毁 ------------------------------------------ */
@@ -143,6 +144,7 @@ static void test_release_policy(void) {
     check((1 == b.exit_calls) && (1 == b.destroy_calls), "destroy-on-exit frees widget");
     /* 常驻:widget 还在,回退只需重新 enter,不重建。 */
     check((1 == a.create_calls) && (2 == a.enter_calls), "resident re-enters without rebuild");
+    shrewd_lv_view_nav_dispose(&nav);
 }
 
 /* --- 3. pop_until:谓词从栈顶往下找第一个 ------------------------------ */
@@ -226,6 +228,8 @@ static void test_remove_until(void) {
           "remove_until with never-matching pred");
     check(1 == shrewd_lv_view_nav_depth(&nav2), "still one page");
     check(&solo2.base == shrewd_lv_view_nav_top(&nav2), "top is solo2");
+    shrewd_lv_view_nav_dispose(&nav);
+    shrewd_lv_view_nav_dispose(&nav2);
 }
 
 static void test_pop_until(void) {
@@ -253,6 +257,7 @@ static void test_pop_until(void) {
     check(2 == shrewd_lv_view_nav_depth(&nav), "depth 2 after pop_until");
     check(&mid.base == shrewd_lv_view_nav_top(&nav), "top is mid");
     check(2 == mid.enter_calls, "mid re-entered");
+    shrewd_lv_view_nav_dispose(&nav);
 }
 
 /* --- 4. 栈深上限:安全底线 -------------------------------------------- */
@@ -275,6 +280,7 @@ static void test_stack_limit(void) {
     check(SHREWD_LV_VIEW_ERR_OK == shrewd_lv_view_nav_push(&nav, &b.base, NULL), "push 2");
     check(SHREWD_LV_VIEW_ERR_NAV_STACK_FULL == shrewd_lv_view_nav_push(&nav, &c.base, NULL),
           "push 3 refused: over limit");
+    shrewd_lv_view_nav_dispose(&nav);
 }
 
 /* --- 5. 守卫:四种结果 ------------------------------------------------ */
@@ -330,6 +336,7 @@ static void test_guard_results(void) {
     g_guard_redirect = &c.base;
     check(SHREWD_LV_VIEW_ERR_OK == shrewd_lv_view_nav_push(&nav, &b.base, NULL), "push redirected");
     check(&c.base == shrewd_lv_view_nav_top(&nav), "redirected to c");
+    shrewd_lv_view_nav_dispose(&nav);
 }
 
 /* --- 7. 诊断:nav_dump 打得出东西来(design.md §15)----------------- */
@@ -364,6 +371,7 @@ static void test_nav_dump(void) {
     check(0 < g_lines, "dump emits lines");
     check(0 < g_saw_name, "dump names the pages");
     shrewd_lv_view_nav_dump(&nav, NULL, NULL); /* NULL 回调不是崩 */
+    shrewd_lv_view_nav_dispose(&nav);
 }
 
 /* --- 7. 失败的 push 不许把栈弄坏(§15 修正)------------------------- */
@@ -401,6 +409,7 @@ static void test_failed_push_keeps_stack(void) {
     check(before == shrewd_lv_view_nav_depth(&nav), "the stack is unchanged");
     check(&home.base == shrewd_lv_view_nav_top(&nav), "still on the page we were on");
     check(1 == home.enter_calls, "the previous page was not exited again");
+    shrewd_lv_view_nav_dispose(&nav);
 }
 
 /* --- 8. 出栈即销毁:RESIDENT 的树也不能留(§15 修正)---------------- */
@@ -423,6 +432,7 @@ static void test_pop_destroys_resident(void) {
     check(SHREWD_LV_VIEW_ERR_OK == shrewd_lv_view_nav_pop(&nav), "pop");
     /* 策略只管"被盖住";条目真走了,树就得还掉,否则永远挂在 host 上。 */
     check(1 == resident.destroy_calls, "the tree is destroyed when the entry leaves");
+    shrewd_lv_view_nav_dispose(&nav);
 }
 
 int main(void) {

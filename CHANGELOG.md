@@ -26,6 +26,11 @@
 - `shrewd_lv_view_ref_sync()`:**安全地重广播槽位现值**。等价于
   `ref_set(ref, ref->slot, size)`,但那种写法是 `memcpy(x, x, n)` —— 重叠拷贝是 UB。
 
+### 修复(ASAN 进 CI 时顺带查出来的)
+
+- **测试从不调 `nav_dispose`** —— 6 个用例的 `stack->entries` 全漏着(每个 448
+  字节)。`nav_dispose` 本来就负责连 widget 一起清,是测试没用对。已补齐。
+
 ### 修复(二轮代码审查:测试 / 示例 / 脚手架)
 
 **脚手架(这两条让生成的工程根本编不过)**
@@ -59,6 +64,17 @@
 - `bench.c` 的注释说「不能删 box」,代码却删了 —— 对齐成不删。
 - **拿槽位当源的 `ref_set`**(`memcpy(x, x, n)`)全部改成 `ref_sync`,共 20 处。
 - `SHREWD_APP_BUILD_TESTS` 之前是个没人声明的 option,已补 `option(...)`。
+
+### 工程
+
+- **ASAN 进 CI**:框架测试在 `-fsanitize=address` 下再跑一遍,自动抓
+  use-after-free / 越界 / 双重释放。**变异验证过**:引入一个 double-free 立刻红。
+  - `allocator_may_return_null=1`:`test_errors.c` 会故意申请 `SIZE_MAX` 验错误码
+    透传,ASAN 默认把超大分配当错误报。
+  - **`detect_leaks=0` 暂时关着**:`shrewd_basic_dbus_mount` 有已知泄漏(4 字节
+    store,`unmount`/`destroy` 后仍在),那是 **shrewd-basic** 的问题、被
+    `deps/versions.lock` 钉住,开着会让门禁天天红。**待办**:那边修好、钉子往前
+    挪之后,把 `detect_leaks` 改回 1。
 
 ### 修复(一轮代码审查清出来的 13 个)
 

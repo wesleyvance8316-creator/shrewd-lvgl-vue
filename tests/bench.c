@@ -176,13 +176,20 @@ static void bench_memory(void) {
         }
         mem_t after = mem_now();
         mem_report("绑定(bind_label_text)", before, after, 100);
+#if !defined(__SANITIZE_ADDRESS__)
+        /* ASAN 用自己的分配器,mallinfo2 看不见 —— 那半边的断言在 ASAN 下必然假。 */
         check(after.heap > before.heap, "a binding costs heap");
+#endif
+        check(after.lv_bytes > before.lv_bytes, "a binding costs LVGL-pool bytes");
         lv_obj_delete(box);
     }
 
     size_t full = list_measure(&g_desc_full, N_ITEMS, "列表 100 项(全量)");
     size_t win = list_measure(&g_desc_win, N_ITEMS, "列表 100 项(虚拟化)");
+#if !defined(__SANITIZE_ADDRESS__)
     check(win < full, "virtualized list costs less than the full list");
+#endif
+    check(win < full || 0 == win, "windowed list is never bigger");
     if (0 < win) {
         printf("  %-28s %.2f×\n", "虚拟化 / 全量", (double)win / (double)full);
     }

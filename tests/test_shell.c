@@ -84,6 +84,7 @@ static void test_shell(void) {
     check(SHREWD_LV_VIEW_ERR_OK == shrewd_lv_view_nav_pop(&nav), "pop");
     check(0 == strcmp("home", lv_label_get_text((const lv_obj_t *)shell.title)),
           "title follows navigation (back to home)");
+    shrewd_lv_view_nav_dispose(&nav);
 }
 
 /* --- tab 高亮:机制(bind_tab_bar)------------------------------------ */
@@ -158,6 +159,7 @@ static void test_shell_tabs(void) {
           "shell without footer");
     check(SHREWD_LV_VIEW_ERR_ARG_INVALID == shrewd_lv_view_shell_add_tab(&bare, "x"),
           "add_tab without footer is rejected");
+    shrewd_lv_view_nav_dispose(&nav);
 }
 
 int main(void) {
