@@ -410,6 +410,7 @@ static void my_event_cb(const lv_obj_class_t *cls, lv_event_t *e) {
 
 | 现象 | 原因 |
 |---|---|
+| 窗口开得出来、画面也画得出,**但点不动** | **没有 tick 源**。LVGL 的定时器靠 tick 前进,indev 的 `read_timer` 也是 —— 没 tick 就永远不读输入。框架的 `app_init` 会装默认 tick;不走 app 层就要自己 `lv_tick_set_cb()` |
 | 一建 display 就崩在 `lv_display_create` | **`lv_init()` 还没调**。框架的 `app_init` 不替你调(和原型一样,起 LVGL 是应用的事),顺序是 `lv_init()` → 建 display → `app_init` |
 | 界面完全不动、卡在第一个 tick | **没有 tick 源**。`app_init` 会装默认的,自己给要在它之前 `lv_tick_set_cb()` |
 | `lv_timer_handler()` 一直不返回 | display **没有 flush 回调**。即使无头测试也要给个空实现 |

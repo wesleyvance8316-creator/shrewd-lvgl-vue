@@ -74,6 +74,9 @@ int main(int argc, char **argv) {
     }
 
     /* LVGL 先起来,再建 display —— 反过来会在 lv_display_create 里空指针崩。 */
+    /* 无缓冲:诊断输出要在崩溃/退出前看得见。 */
+    (void)setvbuf(stdout, NULL, _IONBF, 0);
+
     lv_init();
 
     sdl_port_t port;

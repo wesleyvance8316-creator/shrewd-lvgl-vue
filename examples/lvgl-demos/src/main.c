@@ -13,7 +13,9 @@
  * **框架不碰 SDL** —— 窗口/像素搬运/事件在 `sdl_port.c`,那正是接自己的屏和
  * 触摸时要写的那层(design.md §7.7)。
  */
+#include <stdint.h>
 #include <stdio.h>
+#include <time.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -23,6 +25,17 @@
  * 相对路径就断了。入口只有一两个函数,直接声明更省事。
  */
 void lv_demo_widgets(void);
+
+/*
+ * **必须有 tick 源** —— LVGL 的定时器靠 tick 前进,indev 的 read_timer 也是。
+ * 没有它,窗口开得出来、画面也画得出来(刷新不靠定时器),**但输入永远不会被读**。
+ * 框架的 `app_init` 会装一个默认 tick;这个示例不走 app 层,自己给。
+ */
+static uint32_t demo_tick(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint32_t)((ts.tv_sec * 1000u) + (uint32_t)(ts.tv_nsec / 1000000));
+}
 #include "platform/sdl_port.h"
 
 #define DEMO_W 800
@@ -40,7 +53,11 @@ int main(int argc, char **argv) {
     }
 
     /* LVGL 先起来,再建 display —— 反过来会在 lv_display_create 里崩(§guide.md)。 */
+    /* 无缓冲:诊断输出要在崩溃/退出前看得见。 */
+    (void)setvbuf(stdout, NULL, _IONBF, 0);
+
     lv_init();
+    lv_tick_set_cb(demo_tick); /* 没有 tick,indev 的 read_timer 永不触发 */
 
     sdl_port_t port;
     if (0 != sdl_port_init(&port, DEMO_W, DEMO_H, "LVGL official demo on shrewd-lv-view")) {

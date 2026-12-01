@@ -26,6 +26,8 @@ static void sdl_flush(lv_display_t *disp, const lv_area_t *area, uint8_t *px_map
     lv_display_flush_ready(disp);
 }
 
+static int g_reads;
+
 static void sdl_pointer_read(lv_indev_t *indev, lv_indev_data_t *data) {
     sdl_port_t *p = (sdl_port_t *)lv_indev_get_user_data(indev);
     if (NULL == p) {
@@ -34,6 +36,15 @@ static void sdl_pointer_read(lv_indev_t *indev, lv_indev_data_t *data) {
     }
     data->point = p->point;
     data->state = p->state;
+    /* 前几次打出来,确认 LVGL 真的在轮询这个 indev。 */
+    if (g_reads < 3) {
+        g_reads += 1;
+        printf("[indev] read #%d state=%d %ld,%ld\n",
+               g_reads,
+               (int)data->state,
+               (long)data->point.x,
+               (long)data->point.y);
+    }
 }
 
 int sdl_port_init(sdl_port_t *p, int32_t hor_res, int32_t ver_res, const char *title) {
@@ -125,11 +136,13 @@ void sdl_port_poll(sdl_port_t *p) {
             p->point.x = (int32_t)e.button.x;
             p->point.y = (int32_t)e.button.y;
             p->state = LV_INDEV_STATE_PRESSED;
+            printf("[indev] press  %ld,%ld\n", (long)p->point.x, (long)p->point.y);
             break;
         case SDL_MOUSEBUTTONUP:
             p->point.x = (int32_t)e.button.x;
             p->point.y = (int32_t)e.button.y;
             p->state = LV_INDEV_STATE_RELEASED;
+            printf("[indev] release %ld,%ld\n", (long)p->point.x, (long)p->point.y);
             break;
         default:
             break;
