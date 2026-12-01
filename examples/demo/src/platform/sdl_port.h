@@ -20,10 +20,13 @@ typedef struct {
     void *window; /* SDL_Window *   —— 头文件不暴露 SDL 类型 */
     void *renderer;
     void *texture;
+    void *pixels; /* ARGB8888 全屏缓冲 —— 截帧就从这儿读 */
     lv_display_t *display;
     lv_indev_t *pointer;
     lv_point_t point;
     lv_indev_state_t state;
+    int32_t hor_res;
+    int32_t ver_res;
     int quit;
 } sdl_port_t;
 
@@ -41,6 +44,9 @@ int sdl_port_wants_quit(const sdl_port_t *p);
 
 /** 帧节奏。真板子上换成你的主循环节奏。 */
 void sdl_port_delay(unsigned int ms);
+
+/** 把当前帧写成 P6 PPM(诊断用)。 */
+int sdl_port_shot(const sdl_port_t *p, const char *path);
 
 void sdl_port_dispose(sdl_port_t *p);
 

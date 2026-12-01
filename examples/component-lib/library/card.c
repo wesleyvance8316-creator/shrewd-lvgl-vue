@@ -33,18 +33,29 @@ int demo_card_create(demo_card_t *c,
         c->level_val = params->level;
     }
 
-    /* 2. widget 树 —— 尺寸来自设计 token(§7.6),不写死。 */
+    /* 2. widget 树 —— 尺寸来自设计 token(§7.6),不写死。
+     *    **宽度跟着父走**(`lv_pct(100)`),不取 `LV_HOR_RES`:组件嵌进面板、
+     *    面板嵌进页面,每一层的宽度都不一样,按屏宽算就一定会失衡。 */
     lv_obj_t *root = lv_obj_create(parent);
-    lv_obj_set_size(root, LV_HOR_RES, demo_tokens.card_height);
+    lv_obj_set_width(root, lv_pct(100));
+    lv_obj_set_height(root, demo_tokens.card_height);
+    lv_obj_set_style_pad_all(root, demo_tokens.pad_small, 0);
+    lv_obj_set_style_pad_row(root, demo_tokens.pad_small, 0);
+    lv_obj_set_flex_flow(root, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(root, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
     c->root = root;
 
     lv_obj_t *label = lv_label_create(root);
-    lv_obj_align(label, LV_ALIGN_TOP_LEFT, demo_tokens.pad_small, demo_tokens.pad_small);
 
     lv_obj_t *slider = lv_slider_create(root);
-    lv_obj_set_size(slider, LV_HOR_RES - (2 * demo_tokens.pad_small), 12);
-    lv_obj_align(slider, LV_ALIGN_TOP_LEFT, demo_tokens.pad_small, demo_tokens.card_height / 2);
+    lv_obj_set_size(slider, lv_pct(100), 12);
     lv_slider_set_range(slider, 0, 100);
+
+    /* 底部那格留给槽;没槽就留白,这样有槽没槽布局一致。 */
+    lv_obj_t *gap = lv_obj_create(root);
+    lv_obj_remove_style_all(gap);
+    lv_obj_set_size(gap, 1, 1);
+    lv_obj_set_flex_grow(gap, 1);
 
     /* 3. 绑定:状态 → widget,双向。绑定随 widget 自清(§3)。 */
     int status = shrewd_lv_view_bind_label_text(label, &c->title);
@@ -63,8 +74,7 @@ int demo_card_create(demo_card_t *c,
      *    widget 下,所以它的绑定同样随 widget 自清(§3)。 */
     if ((NULL != slots) && (NULL != slots->footer)) {
         lv_obj_t *slot = lv_obj_create(root);
-        lv_obj_set_size(slot, LV_HOR_RES, 24);
-        lv_obj_align(slot, LV_ALIGN_BOTTOM_LEFT, 0, 0);
+        lv_obj_set_size(slot, lv_pct(100), 24);
         slots->footer(slot, slots->footer_ctx);
     }
     return SHREWD_LV_VIEW_ERR_OK;

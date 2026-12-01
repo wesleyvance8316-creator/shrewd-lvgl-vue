@@ -8,6 +8,7 @@
 #include "platform/sdl_port.h"
 
 #include <SDL2/SDL.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -52,6 +53,8 @@ int sdl_port_init(sdl_port_t *p, int32_t hor_res, int32_t ver_res, const char *t
         return -1;
     }
     memset(p, 0, sizeof(*p));
+    p->hor_res = hor_res;
+    p->ver_res = ver_res;
     if (0 != SDL_Init(SDL_INIT_VIDEO)) {
         return -1;
     }
@@ -88,10 +91,9 @@ int sdl_port_init(sdl_port_t *p, int32_t hor_res, int32_t ver_res, const char *t
     p->texture = texture;
 
     /* 显示:一块全屏缓冲 + FULL 渲染模式。 */
-    static uint8_t *s_buf;
     size_t bytes = (size_t)hor_res * (size_t)ver_res * 4u;
-    s_buf = (uint8_t *)calloc(1, bytes);
-    if (NULL == s_buf) {
+    p->pixels = calloc(1, bytes);
+    if (NULL == p->pixels) {
         sdl_port_dispose(p);
         return -1;
     }
@@ -99,7 +101,7 @@ int sdl_port_init(sdl_port_t *p, int32_t hor_res, int32_t ver_res, const char *t
     lv_display_set_user_data(disp, p);
     lv_display_set_color_format(disp, LV_COLOR_FORMAT_ARGB8888);
     lv_display_set_flush_cb(disp, sdl_flush);
-    lv_display_set_buffers(disp, s_buf, NULL, (uint32_t)bytes, LV_DISPLAY_RENDER_MODE_FULL);
+    lv_display_set_buffers(disp, p->pixels, NULL, (uint32_t)bytes, LV_DISPLAY_RENDER_MODE_FULL);
     p->display = disp;
 
     /* 指针:鼠标当触摸。 */
@@ -157,6 +159,31 @@ void sdl_port_delay(unsigned int ms) {
     SDL_Delay(ms);
 }
 
+int sdl_port_shot(const sdl_port_t *p, const char *path) {
+    if ((NULL == p) || (NULL == p->pixels) || (NULL == path)) {
+        return -1;
+    }
+    FILE *f = fopen(path, "wb");
+    if (NULL == f) {
+        return -1;
+    }
+    (void)fprintf(f, "P6\n%ld %ld\n255\n", (long)p->hor_res, (long)p->ver_res);
+    const unsigned char *px = (const unsigned char *)p->pixels;
+    for (int32_t y = 0; y < p->ver_res; ++y) {
+        for (int32_t x = 0; x < p->hor_res; ++x) {
+            const unsigned char *q = px + (((size_t)y * (size_t)p->hor_res + (size_t)x) * 4u);
+            /* ARGB8888 小端:字节序是 B,G,R,A */
+            unsigned char rgb[3];
+            rgb[0] = q[2];
+            rgb[1] = q[1];
+            rgb[2] = q[0];
+            (void)fwrite(rgb, 1, 3, f);
+        }
+    }
+    (void)fclose(f);
+    return 0;
+}
+
 void sdl_port_dispose(sdl_port_t *p) {
     if (NULL == p) {
         return;
@@ -173,5 +200,7 @@ void sdl_port_dispose(sdl_port_t *p) {
     p->texture = NULL;
     p->renderer = NULL;
     p->window = NULL;
+    free(p->pixels);
+    p->pixels = NULL;
     SDL_Quit();
 }

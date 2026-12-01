@@ -22,15 +22,23 @@ int panel_summary_create(panel_summary_t *p,
     }
     memset(p, 0, sizeof(*p));
 
-    /* 自己的骨架 */
+    /* 自己的骨架:**宽度跟着父走、高度跟着内容走** —— 嵌进谁家都合身,
+       不按屏幕算、也不写死像素(那样嵌进面板就一定会失衡)。 */
     p->root = lv_obj_create(parent);
+    lv_obj_set_width(p->root, lv_pct(100));
+    lv_obj_set_height(p->root, LV_SIZE_CONTENT);
     lv_obj_set_style_pad_all(p->root, demo_tokens.pad_def, 0);
+    lv_obj_set_style_pad_row(p->root, demo_tokens.pad_small, 0);
     lv_obj_set_style_radius(p->root, demo_tokens.radius, 0);
+    lv_obj_set_flex_flow(p->root, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(p->root, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
 
-    /* 别的库的**控件**:和自己的一样用,绑定胶水也是它出的。 */
+    /* 别的库的**控件**:和自己的一样用,绑定胶水也是它出的。
+       宽度跟父走;高度**吃掉剩余空间** —— 水位是这块面板的主视觉,
+       不该缩在顶上留一片空白给下面。 */
     p->gauge = demo_gauge_create(p->root);
-    lv_obj_set_size(p->gauge, 300, demo_tokens.gauge_height);
-    lv_obj_align(p->gauge, LV_ALIGN_TOP_LEFT, 0, 0);
+    lv_obj_set_size(p->gauge, lv_pct(100), demo_tokens.gauge_height);
+    lv_obj_set_flex_grow(p->gauge, 1);
     if (NULL != level) {
         (void)demo_bind_gauge_value(p->gauge, level);
     }
@@ -56,8 +64,7 @@ int panel_summary_create(panel_summary_t *p,
         p->root = NULL;
         return status;
     }
-    lv_obj_align(
-        p->card.root, LV_ALIGN_TOP_LEFT, 0, demo_tokens.gauge_height + demo_tokens.pad_small);
+    /* 排版交给 flex —— 不再手动 align 一个写死的偏移。 */
     return SHREWD_LV_VIEW_ERR_OK;
 }
 

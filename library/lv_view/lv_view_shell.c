@@ -30,6 +30,14 @@ int shrewd_lv_view_shell_create(shrewd_lv_view_shell_t *shell,
     shell->root = lv_obj_create(screen);
     lv_obj_set_size(shell->root, w, h);
     lv_obj_set_style_pad_all(shell->root, 0, 0);
+    /*
+     * **`pad_row` 也得归零** —— 主题会给 obj 样式塞一个行间距,而壳是 flex
+     * 竖排,那个间距会变成 header/content/footer 之间的缝。三段高度是按
+     * 「header + content + footer = 屏高」算的,多出来的缝就把底栏顶出屏外
+     * (底栏看不见,tab 点不到)。排版尺寸说了算,不让主题的间距插手。
+     */
+    lv_obj_set_style_pad_row(shell->root, 0, 0);
+    lv_obj_set_style_pad_column(shell->root, 0, 0);
     lv_obj_set_style_border_width(shell->root, 0, 0);
     lv_obj_set_flex_flow(shell->root, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(
@@ -58,6 +66,8 @@ int shrewd_lv_view_shell_create(shrewd_lv_view_shell_t *shell,
         shell->footer = lv_obj_create(shell->root);
         lv_obj_set_size(shell->footer, w, footer_height);
         lv_obj_set_style_pad_all(shell->footer, 0, 0);
+        lv_obj_set_style_pad_row(shell->footer, 0, 0); /* 同上:不让主题塞缝 */
+        lv_obj_set_style_pad_column(shell->footer, 0, 0);
         lv_obj_set_style_border_width(shell->footer, 0, 0);
         lv_obj_set_flex_flow(shell->footer, LV_FLEX_FLOW_ROW);
     }
@@ -96,6 +106,10 @@ int shrewd_lv_view_shell_add_tab(shrewd_lv_view_shell_t *shell, const char *labe
     if (NULL == btn) {
         return SHREWD_LV_VIEW_ERR_MEM_NOMEM; /* LVGL 没有错误码,只能自己起名(§12) */
     }
+    /* tab **均分底栏**:宽度跟着底栏走,不按内容多大就多大 —— 否则几个 tab
+       全挤在左边,底栏剩下的全是空白(§7.6 排版不写死像素)。 */
+    lv_obj_set_flex_grow(btn, 1);
+    lv_obj_set_height(btn, lv_pct(100));
     lv_obj_t *text = lv_label_create(btn);
     if (NULL == text) {
         lv_obj_delete(btn);

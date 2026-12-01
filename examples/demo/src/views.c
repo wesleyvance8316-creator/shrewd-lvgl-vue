@@ -15,6 +15,32 @@
 
 #include "demo/gauge.h"
 
+/*
+ * 页面根:**占满容器**。
+ *
+ * 这一行是这份 demo 里最容易漏、漏了最像"比例失衡"的东西 —— `lv_obj_create`
+ * 不给尺寸就拿 LVGL 的默认值(`LV_DPI_DEF`,默认 130×130),内容被裁进左上角
+ * 一小块,右边一大片空白。页面是渲染在壳的内容区里的,**尺寸跟着容器走**
+ * (`lv_pct(100)`),屏多大页面就多大。
+ */
+static lv_obj_t *page_root(lv_obj_t *container) {
+    lv_obj_t *root = lv_obj_create(container);
+    lv_obj_set_size(root, lv_pct(100), lv_pct(100));
+    lv_obj_set_style_pad_all(root, 0, 0);
+    lv_obj_set_style_border_width(root, 0, 0);
+    lv_obj_set_style_radius(root, 0, 0);
+    lv_obj_set_scrollable(root, false); /* 排版归页面自己,页面不滚 */
+    return root;
+}
+
+/** 竖排 + 统一间距:页面自己排版,不靠手算偏移。 */
+static void page_stack(lv_obj_t *root) {
+    lv_obj_set_style_pad_all(root, demo_tokens.pad_def, 0);
+    lv_obj_set_style_pad_row(root, demo_tokens.pad_def, 0);
+    lv_obj_set_flex_flow(root, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(root, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+}
+
 /* ============================ 设备列表 ============================ */
 
 typedef struct {
@@ -90,13 +116,11 @@ static const shrewd_lv_view_list_desc_t g_rows = {
 static int home_create(shrewd_lv_view_page_t *base, lv_obj_t *container, const void *params) {
     (void)params;
     demo_home_page_t *p = (demo_home_page_t *)base;
-    p->base.root = lv_obj_create(container);
-    lv_obj_set_style_pad_all(p->base.root, 0, 0);
-    lv_obj_set_style_border_width(p->base.root, 0, 0);
+    p->base.root = page_root(container);
 
+    /* 列表吃满内容区:宽高都跟着屏幕走,屏多大就多少行 —— 不写死像素。 */
     p->list = lv_obj_create(p->base.root);
-    lv_obj_set_size(p->list, 440, 220);
-    lv_obj_align(p->list, LV_ALIGN_TOP_MID, 0, 0);
+    lv_obj_set_size(p->list, lv_pct(100), lv_pct(100));
     lv_obj_set_style_pad_all(p->list, 0, 0);
 
     (void)shrewd_basic_reflect_ref_init(&p->source_ref, &p->source, sizeof(p->source));
@@ -151,31 +175,34 @@ static int detail_create(shrewd_lv_view_page_t *base, lv_obj_t *container, const
     p->dirty = 0;
     (void)shrewd_basic_reflect_ref_init(&p->level, &p->level_val, sizeof(p->level_val));
 
-    p->base.root = lv_obj_create(container);
-    lv_obj_set_style_pad_all(p->base.root, 8, 0);
+    p->base.root = page_root(container);
+    page_stack(p->base.root);
 
     lv_obj_t *title = lv_label_create(p->base.root);
     lv_label_set_text(title, (NULL != p->dev) ? p->dev->name_buf : "detail");
-    lv_obj_align(title, LV_ALIGN_TOP_LEFT, 0, 0);
+    lv_obj_set_width(title, lv_pct(100));
 
-    /* 第三方控件:组件库出的 widget,跟原生的一样用。 */
+    /* 第三方控件:组件库出的 widget,跟原生的一样用 —— 宽度一样跟着容器走。
+       高度让它**吃掉剩余空间**:详情页的主视觉就是这根水位,屏越高它越高,
+       不会留一片空白在中间。 */
     lv_obj_t *gauge = demo_gauge_create(p->base.root);
-    lv_obj_set_size(gauge, 300, 16);
-    lv_obj_align(gauge, LV_ALIGN_TOP_LEFT, 0, 32);
+    lv_obj_set_size(gauge, lv_pct(100), demo_tokens.gauge_height);
+    lv_obj_set_flex_grow(gauge, 1);
     (void)demo_bind_gauge_value(gauge, &p->level);
 
     lv_obj_t *slider = lv_slider_create(p->base.root);
-    lv_obj_set_size(slider, 300, 12);
-    lv_obj_align(slider, LV_ALIGN_TOP_LEFT, 0, 60);
+    lv_obj_set_size(slider, lv_pct(100), 12);
     lv_slider_set_range(slider, 0, 100);
     (void)shrewd_lv_view_bind_slider_value(slider, &p->level);
 
     p->hint = lv_label_create(p->base.root);
     lv_label_set_text(p->hint, "");
-    lv_obj_align(p->hint, LV_ALIGN_TOP_LEFT, 120, 96);
+    lv_obj_set_width(p->hint, lv_pct(100));
 
+    /* 水位计吃掉剩余高度,所以后面的 slider / 提示 / 按钮自然落到下半页 ——
+       屏多高都协调,中间不会空一片。 */
     lv_obj_t *back = lv_button_create(p->base.root);
-    lv_obj_align(back, LV_ALIGN_TOP_LEFT, 0, 92);
+    lv_obj_set_width(back, lv_pct(100));
     lv_obj_t *back_label = lv_label_create(back);
     lv_label_set_text(back_label, "返回");
     lv_obj_center(back_label);
@@ -224,25 +251,26 @@ static int settings_create(shrewd_lv_view_page_t *base, lv_obj_t *container, con
     p->volume_val = 40;
     (void)shrewd_basic_reflect_ref_init(&p->volume, &p->volume_val, sizeof(p->volume_val));
 
-    p->base.root = lv_obj_create(container);
-    lv_obj_set_style_pad_all(p->base.root, 8, 0);
+    p->base.root = page_root(container);
+    page_stack(p->base.root);
 
     lv_obj_t *label = lv_label_create(p->base.root);
     lv_label_set_text(label, "音量");
-    lv_obj_align(label, LV_ALIGN_TOP_LEFT, 0, 0);
+    lv_obj_set_width(label, lv_pct(100));
 
     lv_obj_t *slider = lv_slider_create(p->base.root);
-    lv_obj_set_size(slider, 300, 12);
-    lv_obj_align(slider, LV_ALIGN_TOP_LEFT, 0, 28);
+    lv_obj_set_size(slider, lv_pct(100), 12);
     lv_slider_set_range(slider, 0, 100);
     (void)shrewd_lv_view_bind_slider_value(slider, &p->volume);
 
-    /* 另一个组件库的产物:里面嵌着 demo-components 的卡片与控件。 */
+    /* 另一个组件库的产物:里面嵌着 demo-components 的卡片与控件。
+       宽度同样跟着容器走 —— 跨包组合不因为分包而写死尺寸。
+       高度让它吃掉剩余空间,按钮自然落到下半页。 */
     (void)panel_summary_create(&p->summary, p->base.root, "volume", &p->volume, NULL, NULL);
-    lv_obj_align(p->summary.root, LV_ALIGN_TOP_LEFT, 0, 88);
+    lv_obj_set_flex_grow(p->summary.root, 1);
 
     lv_obj_t *btn = lv_button_create(p->base.root);
-    lv_obj_align(btn, LV_ALIGN_TOP_LEFT, 0, 200);
+    lv_obj_set_width(btn, lv_pct(100));
     lv_obj_t *btn_label = lv_label_create(btn);
     lv_label_set_text(btn_label, "回到设备");
     lv_obj_center(btn_label);

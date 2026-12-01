@@ -9,11 +9,13 @@
  *   - 电量由后台线程持续推上来,列表里的数字自己跳。
  *
  * 用法:
- *     demo [--ticks N] [--state FILE] [--visit ID]
+ *     demo [--ticks N] [--state FILE] [--visit ID] [--branch N] [--shot FILE]
  *
  *   --ticks N     跑 N 帧后自己退(无头/CI 用;省略则跑到关窗)
  *   --state FILE  退出时存导航栈、启动时恢复 —— 断电后接着走(§8.6)
  *   --visit ID    深链:直接落到某台设备的详情页
+ *   --branch N    落到某个分支(0=设备 / 1=设置),截帧/诊断用
+ *   --shot FILE   退出前截一帧(P6 PPM),看版面用
  *
  * 框架不持有主循环(design.md §9.2)—— 也不持有窗口,显示/输入接入在
  * `platform/sdl_port.c`,那正是接自己板子时要写的那层。
@@ -63,6 +65,8 @@ int main(int argc, char **argv) {
     long ticks = -1;
     const char *state_path = NULL;
     long visit_id = 0;
+    long branch = -1;
+    const char *shot = NULL;
     for (int i = 1; i < argc; ++i) {
         if ((0 == strcmp(argv[i], "--ticks")) && (i + 1 < argc)) {
             ticks = strtol(argv[++i], NULL, 10);
@@ -70,6 +74,10 @@ int main(int argc, char **argv) {
             state_path = argv[++i]; /* 退出时存、启动时恢复 */
         } else if ((0 == strcmp(argv[i], "--visit")) && (i + 1 < argc)) {
             visit_id = strtol(argv[++i], NULL, 10); /* 深链:直接落到某台设备 */
+        } else if ((0 == strcmp(argv[i], "--branch")) && (i + 1 < argc)) {
+            branch = strtol(argv[++i], NULL, 10); /* 落到某个分支(0=设备 / 1=设置) */
+        } else if ((0 == strcmp(argv[i], "--shot")) && (i + 1 < argc)) {
+            shot = argv[++i]; /* 截一帧出来看(P6 PPM) */
         }
     }
 
@@ -181,6 +189,14 @@ int main(int argc, char **argv) {
         }
     }
 
+    /* 落到某个分支:诊断/截帧用,省得手点到底栏。 */
+    if (0 <= branch) {
+        if (SHREWD_LV_VIEW_ERR_OK != shrewd_lv_view_nav_switch_branch(&app.nav, (size_t)branch)) {
+            printf("demo: FAILED branch %ld\n", branch);
+            return 1;
+        }
+    }
+
     long n = 0;
     while (0 == sdl_port_wants_quit(&port)) {
         sdl_port_poll(&port);
@@ -190,6 +206,15 @@ int main(int argc, char **argv) {
             break;
         }
         sdl_port_delay(16); /* 约 60fps */
+    }
+
+    /* 截帧:诊断用 —— 跑了 N 帧之后的画面。 */
+    if (NULL != shot) {
+        if (0 != sdl_port_shot(&port, shot)) {
+            printf("demo: FAILED shot %s\n", shot);
+            return 1;
+        }
+        printf("shot: %s (%ldx%ld)\n", shot, (long)DEMO_W, (long)DEMO_H);
     }
 
     /* 退出前把栈存下来 —— 断电 / 重启后从这里接着走(§8.6)。 */
