@@ -13,18 +13,10 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "check.h"
 #include "lvgl_fixture.h"
 #include "shrewd-basic/platform/error.h"
 #include "shrewd-lv-view/view.h"
-
-static int g_fail;
-
-static void check(int ok, const char *what) {
-    if (!ok) {
-        printf("  FAIL %s\n", what);
-        g_fail += 1;
-    }
-}
 
 typedef struct {
     shrewd_lv_view_page_t base;
@@ -129,10 +121,5 @@ int main(void) {
     test_fallback_name();
     test_passthrough();
     test_own_codes();
-    if (0 == g_fail) {
-        printf("test_errors: ok\n");
-        return 0;
-    }
-    printf("test_errors: FAILED (%d)\n", g_fail);
-    return 1;
+    return test_done("test_errors");
 }

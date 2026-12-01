@@ -9,17 +9,9 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "check.h"
 #include "lvgl_fixture.h"
 #include "shrewd-lv-view/view.h"
-
-static int g_fail;
-
-static void check(int ok, const char *what) {
-    if (!ok) {
-        printf("  FAIL %s\n", what);
-        g_fail += 1;
-    }
-}
 
 /* --- 1. 批量:post N 次,drain 一次全落地 ---------------------------- */
 
@@ -167,10 +159,5 @@ int main(void) {
     test_batch();
     test_multithreaded();
     test_dbus_integration();
-    if (0 == g_fail) {
-        printf("test_bridge: ok\n");
-        return 0;
-    }
-    printf("test_bridge: FAILED (%d)\n", g_fail);
-    return 1;
+    return test_done("test_bridge");
 }

@@ -8,17 +8,9 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "check.h"
 #include "lvgl_fixture.h"
 #include "shrewd-lv-view/view.h"
-
-static int g_fail;
-
-static void check(int ok, const char *what) {
-    if (!ok) {
-        printf("  FAIL %s\n", what);
-        g_fail += 1;
-    }
-}
 
 typedef struct {
     shrewd_lv_view_page_t base;
@@ -167,10 +159,5 @@ int main(void) {
     test_shell();
     test_tab_bar_target();
     test_shell_tabs();
-    if (0 == g_fail) {
-        printf("test_shell: ok\n");
-        return 0;
-    }
-    printf("test_shell: FAILED (%d)\n", g_fail);
-    return 1;
+    return test_done("test_shell");
 }

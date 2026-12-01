@@ -19,17 +19,9 @@
 #include <string.h>
 #include <time.h>
 
+#include "check.h"
 #include "lvgl_fixture.h"
 #include "shrewd-lv-view/view.h"
-
-static int g_fail;
-
-static void check(int ok, const char *what) {
-    if (!ok) {
-        printf("  FAIL %s\n", what);
-        g_fail += 1;
-    }
-}
 
 /* --- 两块内存 ------------------------------------------------------- */
 
@@ -346,10 +338,5 @@ int main(void) {
     bench_memory();
     bench_time();
     bench_ref_set();
-    if (0 == g_fail) {
-        printf("bench: ok\n");
-        return 0;
-    }
-    printf("bench: FAILED (%d)\n", g_fail);
-    return 1;
+    return test_done("bench");
 }

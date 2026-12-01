@@ -8,17 +8,9 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "check.h"
 #include "lvgl_fixture.h"
 #include "shrewd-lv-view/view.h"
-
-static int g_fail;
-
-static void check(int ok, const char *what) {
-    if (!ok) {
-        printf("  FAIL %s\n", what);
-        g_fail += 1;
-    }
-}
 
 /* --- 记录四阶段调用的测试页 ------------------------------------------ */
 
@@ -446,10 +438,5 @@ int main(void) {
     test_nav_dump();
     test_failed_push_keeps_stack();
     test_pop_destroys_resident();
-    if (0 == g_fail) {
-        printf("test_nav: ok\n");
-        return 0;
-    }
-    printf("test_nav: FAILED (%d)\n", g_fail);
-    return 1;
+    return test_done("test_nav");
 }

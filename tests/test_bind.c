@@ -7,17 +7,9 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "check.h"
 #include "lvgl_fixture.h"
 #include "shrewd-lv-view/view.h"
-
-static int g_fail;
-
-static void check(int ok, const char *what) {
-    if (!ok) {
-        printf("  FAIL %s\n", what);
-        g_fail += 1;
-    }
-}
 
 /* --- 一个会主动发事件的 target,用来观察 applying 抑制 ---------------- */
 
@@ -236,10 +228,5 @@ int main(void) {
     test_delete_cleanup();
     test_bind_count();
     test_emits_contract();
-    if (0 == g_fail) {
-        printf("test_bind: ok\n");
-        return 0;
-    }
-    printf("test_bind: FAILED (%d)\n", g_fail);
-    return 1;
+    return test_done("test_bind");
 }

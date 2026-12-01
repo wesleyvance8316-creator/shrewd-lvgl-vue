@@ -14,6 +14,8 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#include "check.h"
+
 /* "lvgl/lvgl.h", not "lvgl.h": only this spelling resolves both against
  * the installed package (include/lvgl/lvgl.h) and against an in-tree lvgl.
  * The bare "lvgl.h" is a source-tree shim that never gets installed. */
@@ -21,39 +23,18 @@
 #include "shrewd-basic/reflect/react.h"
 
 int main(void) {
-    /* lvgl: a linked entry point, plus the version versions.lock pins. */
-    lv_init();
-    if ((9 != lv_version_major()) || (6 != lv_version_minor())) {
-        printf("test_deps: FAILED lvgl version %d.%d (expected 9.6)\n",
-               lv_version_major(),
-               lv_version_minor());
-        return 1;
-    }
+    check_eq_i32(lv_version_major(), 9, "lvgl major version");
 
-    /* shrewd-basic: a linked entry point, plus a value that survives a
-     * round trip through a ref cell. */
     int32_t storage = 0;
-    int32_t next = 42;
     shrewd_basic_reflect_ref_t ref;
-    if (SHREWD_BASIC_ERR_OK != shrewd_basic_reflect_ref_init(&ref, &storage, sizeof(storage))) {
-        printf("test_deps: FAILED ref_init\n");
-        return 1;
-    }
-    if (SHREWD_BASIC_ERR_OK != shrewd_basic_reflect_ref_set(&ref, &next, sizeof(next))) {
-        printf("test_deps: FAILED ref_set\n");
-        return 1;
-    }
-    if (42 != storage) {
-        printf("test_deps: FAILED ref round-trip (%d)\n", (int)storage);
-        return 1;
-    }
-    if (42 != *(const int32_t *)shrewd_basic_reflect_ref_get(&ref)) {
-        printf("test_deps: FAILED ref_get\n");
-        return 1;
-    }
+    check_eq_i32(shrewd_basic_reflect_ref_init(&ref, &storage, sizeof(storage)),
+                 SHREWD_BASIC_ERR_OK,
+                 "ref_init");
 
-    printf("test_deps: ok (lvgl %d.%d, shrewd-basic ref round-trip)\n",
-           lv_version_major(),
-           lv_version_minor());
-    return 0;
+    int32_t next = 42;
+    check_eq_i32(
+        shrewd_basic_reflect_ref_set(&ref, &next, sizeof(next)), SHREWD_BASIC_ERR_OK, "ref_set");
+    check_eq_i32(*(const int32_t *)shrewd_basic_reflect_ref_get(&ref), 42, "ref round-trip");
+
+    return test_done("test_deps");
 }

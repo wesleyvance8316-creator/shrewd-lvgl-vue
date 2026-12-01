@@ -9,18 +9,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "check.h"
 #include "lvgl_fixture.h"
 #include "shrewd-basic/reflect/reflect.h"
 #include "shrewd-lv-view/view.h"
-
-static int g_fail;
-
-static void check(int ok, const char *what) {
-    if (!ok) {
-        printf("  FAIL %s\n", what);
-        g_fail += 1;
-    }
-}
 
 typedef struct {
     shrewd_lv_view_page_t base;
@@ -231,10 +223,5 @@ int main(void) {
     test_unknown_page();
     test_corrupt_snapshot();
     test_restore_publishes();
-    if (0 == g_fail) {
-        printf("test_restore: ok\n");
-        return 0;
-    }
-    printf("test_restore: FAILED (%d)\n", g_fail);
-    return 1;
+    return test_done("test_restore");
 }
