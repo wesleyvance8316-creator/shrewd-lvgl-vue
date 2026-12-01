@@ -425,8 +425,48 @@ static void my_event_cb(const lv_obj_class_t *cls, lv_event_t *e) {
 | 页面内容挤在左上角一小块,右边全空 | **页面根没给尺寸** —— `lv_obj_create` 不设尺寸就拿 LVGL 默认值 `LV_DPI_DEF`(130×130)。页面根要 `lv_obj_set_size(root, lv_pct(100), lv_pct(100))` 占满容器 |
 | 底栏/最后一个控件跑到屏幕外 | flex 竖排的 `pad_row` 没归零 —— **主题会给 obj 样式塞行间距**,几段高度相加就溢出。壳已经归零;自己写的 flex 容器也要显式 `lv_obj_set_style_pad_row(root, 0, 0)` |
 | tab/按钮全挤在一侧 | flex 容器里的子项没拉伸。给它 `lv_obj_set_flex_grow(child, 1)` |
+| 按键**选不到**列表行/按钮 | 控件没进焦点组。`create()` 里 `lv_group_add_obj(p->focus, obj)` —— 不进组就遍历不到 |
+| 按键焦点**看不见** | 默认主题的焦点描边只挂在 `LV_STATE_FOCUS_KEY`(gridnav 专用),焦点组给的是 `LV_STATE_FOCUSED`。自己补一条描边样式 |
+| 合成按键**一步都不走** | 连着只报「按下」被当成一次长按。一按一放,中间隔一帧 |
 
 ---
+
+### 按键 / 编码器导航(焦点组)
+
+没有触摸的板子靠按键或编码器 —— 那就要 **LVGL 的焦点组**(`lv_group_t`)加一个
+`LV_INDEV_TYPE_KEYPAD` / `LV_INDEV_TYPE_ENCODER` 的 indev。框架负责**让焦点跟着
+导航走**,和标题栏是同一个道理:导航状态的绑定,不用手动同步。
+
+**框架做的**:
+
+- 每一层(栈条目)一个组,建在 `create()` **之前**、随这一层销毁 —— 和 widget
+  树同生共死,所以退回上一页时焦点自然回到上一页原来的位置;
+- 换页时把活动层的组挂到**登记过的 indev** 上;
+- **常驻控件**(壳的 tab、标题栏按钮这类不归任何页面的东西)登记一次,换页时
+  自动挪进新的活动组(`lv_group_add_obj` 会从旧组摘掉,挪是幂等的)。
+
+**应用做的只有两件**:
+
+```c
+/* 1. create() 里把控件加进这层的焦点组 */
+lv_group_add_obj(p->focus, btn);
+
+/* 2. 把 indev 交出去(只认 KEYPAD / ENCODER,指针设备不需要) */
+shrewd_lv_view_focus_register(&nav, my_keypad);
+```
+
+**三个坑**:
+
+1. **默认主题不给焦点画框** —— 它的描边挂在 `LV_STATE_FOCUS_KEY` 上,而那只有
+   `lv_gridnav` 会设;焦点组走出来的 `LV_STATE_FOCUSED` **一个框都没有**,按键
+   导航会看不见自己在哪。自己补一条描边样式挂在 `LV_STATE_FOCUSED` 上
+   (`examples/component-lib/library/theme.c` 里有)。
+2. **键义映射是应用的事** —— LVGL 的约定是方向键**发给控件**(滑块拿左右调值),
+   移动焦点用 `LV_KEY_NEXT` / `LV_KEY_PREV`(Tab / Shift+Tab)。板子上常见的只有
+   四向键 + 确认,demo 把上下映射成「上一个 / 下一个控件」、左右留给控件调值
+   (`examples/demo/src/platform/sdl_port.c` 的 `sdl_map_key`)。
+3. **合成按键要一按一放** —— 连着只报「按下」会被当成一次长按,焦点一步都不走。
+   一次按键天然横跨好几帧;脚本回放要按住一帧、松开一帧。
 
 ### 中文:字体子集
 

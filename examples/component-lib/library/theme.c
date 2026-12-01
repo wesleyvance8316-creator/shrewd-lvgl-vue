@@ -34,6 +34,7 @@ typedef struct {
     lv_theme_t base;
     const demo_tokens_t *tokens;
     lv_style_t gauge;
+    lv_style_t focus;
 } demo_theme_t;
 
 /**
@@ -45,6 +46,12 @@ static void demo_theme_apply(lv_theme_t *th, lv_obj_t *obj) {
     if (lv_obj_check_type(obj, &demo_gauge_class)) {
         lv_obj_add_style(obj, &t->gauge, LV_PART_MAIN);
     }
+    /*
+     * **焦点框** —— LVGL 默认主题只给 `LV_STATE_FOCUS_KEY`(gridnav 专用)画
+     * 描边,焦点组走出来的 `LV_STATE_FOCUSED` 一个框都没有:按键导航会**看不见
+     * 自己在哪**。这里补上,让「当前选中」一眼看得出来。
+     */
+    lv_obj_add_style(obj, &t->focus, LV_STATE_FOCUSED);
 }
 
 int demo_theme_init(lv_display_t *disp, const demo_tokens_t *tokens) {
@@ -61,6 +68,13 @@ int demo_theme_init(lv_display_t *disp, const demo_tokens_t *tokens) {
     lv_style_set_radius(&th.gauge, th.tokens->radius);
     lv_style_set_border_width(&th.gauge, th.tokens->border_width);
     lv_style_set_pad_all(&th.gauge, th.tokens->pad_small);
+
+    /* 焦点框:粗细来自 token,颜色取应用的主色(和按钮同一个蓝)。 */
+    lv_style_init(&th.focus);
+    lv_style_set_outline_color(&th.focus, lv_palette_main(LV_PALETTE_BLUE));
+    lv_style_set_outline_width(&th.focus, th.tokens->border_width + 1);
+    lv_style_set_outline_pad(&th.focus, 2);
+    lv_style_set_outline_opa(&th.focus, LV_OPA_60);
 
     /* 父主题 = 这块屏当前的主题(通常是 LVGL 默认),只在其上加自己那层。 */
     lv_theme_set_parent(&th.base, lv_display_get_theme(disp));

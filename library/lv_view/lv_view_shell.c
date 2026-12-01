@@ -118,6 +118,8 @@ int shrewd_lv_view_shell_add_tab(shrewd_lv_view_shell_t *shell, const char *labe
     lv_label_set_text(text, label);
     lv_obj_center(text);
     lv_obj_add_event_cb(btn, shell_tab_clicked, LV_EVENT_CLICKED, shell);
+    /* tab 不归任何页面,但一直要能被按键选中 —— 让它跟着活动组挪。 */
+    (void)shrewd_lv_view_focus_share(shell->nav, btn);
 
     /* 高亮是个绑定,不是手动同步:只绑一次,底栏的子项按分支顺序 = tab。 */
     if (0 == shell->tab_count) {

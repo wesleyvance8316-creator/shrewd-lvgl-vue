@@ -80,6 +80,10 @@ static lv_obj_t *row_build(void *ctx, lv_obj_t *container, const void *item, voi
     row->page = (demo_home_page_t *)ctx; /* ctx 就是所属的页面 */
     row->root = lv_obj_create(container);
     lv_obj_set_style_pad_all(row->root, 4, 0);
+    /* 行可点,也要能被**按键**选中 —— 加进这层的焦点组(§焦点)。 */
+    if (NULL != row->page->base.focus) {
+        lv_group_add_obj(row->page->base.focus, row->root);
+    }
 
     row->name_label = lv_label_create(row->root);
     lv_obj_align(row->name_label, LV_ALIGN_LEFT_MID, 4, 0);
@@ -194,6 +198,7 @@ static int detail_create(shrewd_lv_view_page_t *base, lv_obj_t *container, const
     lv_obj_set_size(slider, lv_pct(100), 12);
     lv_slider_set_range(slider, 0, 100);
     (void)shrewd_lv_view_bind_slider_value(slider, &p->level);
+    lv_group_add_obj(p->base.focus, slider); /* 按键可调(左右键) */
 
     p->hint = lv_label_create(p->base.root);
     lv_label_set_text(p->hint, "");
@@ -203,6 +208,7 @@ static int detail_create(shrewd_lv_view_page_t *base, lv_obj_t *container, const
        屏多高都协调,中间不会空一片。 */
     lv_obj_t *back = lv_button_create(p->base.root);
     lv_obj_set_width(back, lv_pct(100));
+    lv_group_add_obj(p->base.focus, back); /* 按 Enter 触发 */
     lv_obj_t *back_label = lv_label_create(back);
     lv_label_set_text(back_label, "返回");
     lv_obj_center(back_label);
@@ -262,6 +268,7 @@ static int settings_create(shrewd_lv_view_page_t *base, lv_obj_t *container, con
     lv_obj_set_size(slider, lv_pct(100), 12);
     lv_slider_set_range(slider, 0, 100);
     (void)shrewd_lv_view_bind_slider_value(slider, &p->volume);
+    lv_group_add_obj(p->base.focus, slider);
 
     /* 另一个组件库的产物:里面嵌着 demo-components 的卡片与控件。
        宽度同样跟着容器走 —— 跨包组合不因为分包而写死尺寸。
@@ -271,6 +278,7 @@ static int settings_create(shrewd_lv_view_page_t *base, lv_obj_t *container, con
 
     lv_obj_t *btn = lv_button_create(p->base.root);
     lv_obj_set_width(btn, lv_pct(100));
+    lv_group_add_obj(p->base.focus, btn);
     lv_obj_t *btn_label = lv_label_create(btn);
     lv_label_set_text(btn_label, "回到设备");
     lv_obj_center(btn_label);

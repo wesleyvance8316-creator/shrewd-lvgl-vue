@@ -22,8 +22,24 @@
 /* --- widget 树的建 / 销 --------------------------------------------- */
 
 /** 销毁 widget 树。绑定随 widget 级联自清(design.md §3)。 */
+/**
+ * 还掉这一层的焦点组。**状态记在条目上**,理由和 `root` 一样(§8.3):
+ * 同一个 page 实例可以同时有两层在栈里,`page->focus` 只指向活动的那一个。
+ */
+static void entry_drop_focus(shrewd_lv_view_nav_entry_t *e) {
+    if (NULL == e->focus) {
+        return;
+    }
+    if (e->page->focus == e->focus) {
+        e->page->focus = NULL;
+    }
+    lv_group_delete(e->focus); /* 组员(widget)不跟着删,只摘关系 */
+    e->focus = NULL;
+}
+
 static void entry_destroy(shrewd_lv_view_nav_entry_t *e) {
     if (0 == e->built) {
+        entry_drop_focus(e); /* create 里就失败了,组已经建出来了 */
         return;
     }
     if (NULL != e->page->desc->destroy) {
@@ -38,6 +54,7 @@ static void entry_destroy(shrewd_lv_view_nav_entry_t *e) {
         lv_obj_delete(e->root);
         e->root = NULL;
     }
+    entry_drop_focus(e);
     e->built = 0;
 }
 
@@ -47,13 +64,25 @@ static int entry_activate(lv_obj_t *host, shrewd_lv_view_nav_entry_t *e) {
         if (NULL == e->page->desc->create) {
             return SHREWD_LV_VIEW_ERR_ARG_INVALID;
         }
+        /* 焦点组建在 create **之前** —— create() 里就要往 `p->focus` 加控件。 */
+        if (NULL == e->focus) {
+            e->focus = lv_group_create();
+            if (NULL == e->focus) {
+                return SHREWD_LV_VIEW_ERR_MEM_NOMEM;
+            }
+        }
+        e->page->focus = e->focus;
         int status = e->page->desc->create(e->page, host, e->params);
         if (SHREWD_LV_VIEW_ERR_OK != status) {
             return status;
         }
         e->built = 1;
-        e->root = e->page->root; /* 树归这一层,不再共用 page->root */
+        e->root = e->page->root;   /* 树归这一层,不再共用 page->root */
+        e->focus = e->page->focus; /* 焦点组同理(create 里可能换过) */
     }
+    /* **复用缓存层时也要指回来** —— 上一次失活后 `page->focus` 可能已经被
+       同一个 page 实例的另一层占走了(递归),指针得跟着活动层走。 */
+    e->page->focus = e->focus;
     if (NULL != e->root) {
         lv_obj_set_hidden(e->root, false); /* 从缓存里回来要露出来 */
     }
@@ -277,6 +306,7 @@ static int params_copy(const shrewd_lv_view_page_desc_t *desc,
 
 /** 导航后刷新可绑定的导航状态(定义在 nav_init 之后)。 */
 static void nav_publish(shrewd_lv_view_nav_t *nav);
+static void nav_focus_sync(shrewd_lv_view_nav_t *nav);
 
 /**
  * 往栈里压一条并激活它。
@@ -367,6 +397,87 @@ static void nav_publish(shrewd_lv_view_nav_t *nav) {
     uint32_t branch_val = (uint32_t)nav->current;
     (void)shrewd_basic_reflect_ref_set(&nav->current_branch, &branch_val, sizeof(branch_val));
     nav->current_branch_val = branch_val;
+    nav_focus_sync(nav); /* 焦点也是导航状态的绑定 */
+}
+
+/*
+ * 焦点(keypad / 编码器)。
+ *
+ * **焦点是导航状态的绑定** —— 和标题栏同一个道理:换页时把活动层的组挂到
+ * 登记过的 indev 上、常驻控件挪进那个组,不用手动同步。挪组用
+ * `lv_group_add_obj`,它会自动把对象从旧组摘掉,所以重复挪是幂等的。
+ */
+static void nav_focus_sync(shrewd_lv_view_nav_t *nav) {
+    lv_group_t *group = shrewd_lv_view_nav_focus(nav);
+    for (size_t i = 0; i < nav->focus_indev_count; ++i) {
+        if (NULL != nav->focus_indevs[i]) {
+            lv_indev_set_group(nav->focus_indevs[i], group);
+        }
+    }
+    for (size_t i = 0; i < nav->focus_shared_count; ++i) {
+        lv_obj_t *obj = nav->focus_shared[i];
+        if (NULL == obj) {
+            continue;
+        }
+        if (NULL != group) {
+            (void)lv_group_add_obj(group, obj);
+        } else {
+            lv_group_remove_obj(obj);
+        }
+    }
+}
+
+lv_group_t *shrewd_lv_view_nav_focus(shrewd_lv_view_nav_t *nav) {
+    if (NULL == nav) {
+        return NULL;
+    }
+    shrewd_lv_view_nav_entry_t *top = stack_top(nav_active(nav));
+    return (NULL != top) ? top->focus : NULL;
+}
+
+int shrewd_lv_view_focus_register(shrewd_lv_view_nav_t *nav, lv_indev_t *indev) {
+    if ((NULL == nav) || (NULL == indev)) {
+        return SHREWD_LV_VIEW_ERR_ARG_INVALID;
+    }
+    /* 指针设备不需要组(点哪算哪),只认按键/编码器。 */
+    lv_indev_type_t type = lv_indev_get_type(indev);
+    if ((LV_INDEV_TYPE_KEYPAD != type) && (LV_INDEV_TYPE_ENCODER != type)) {
+        return SHREWD_LV_VIEW_ERR_ARG_INVALID;
+    }
+    for (size_t i = 0; i < nav->focus_indev_count; ++i) {
+        if (nav->focus_indevs[i] == indev) {
+            return SHREWD_LV_VIEW_ERR_OK; /* 已登记:幂等 */
+        }
+    }
+    if (SHREWD_LV_VIEW_FOCUS_MAX <= nav->focus_indev_count) {
+        return SHREWD_LV_VIEW_ERR_FULL;
+    }
+    nav->focus_indevs[nav->focus_indev_count] = indev;
+    nav->focus_indev_count += 1;
+    /* 已经有活动页就立刻挂上,不必等下一次导航。 */
+    lv_indev_set_group(indev, shrewd_lv_view_nav_focus(nav));
+    return SHREWD_LV_VIEW_ERR_OK;
+}
+
+int shrewd_lv_view_focus_share(shrewd_lv_view_nav_t *nav, lv_obj_t *obj) {
+    if ((NULL == nav) || (NULL == obj)) {
+        return SHREWD_LV_VIEW_ERR_ARG_INVALID;
+    }
+    for (size_t i = 0; i < nav->focus_shared_count; ++i) {
+        if (nav->focus_shared[i] == obj) {
+            return SHREWD_LV_VIEW_ERR_OK; /* 已登记:幂等 */
+        }
+    }
+    if (SHREWD_LV_VIEW_FOCUS_MAX <= nav->focus_shared_count) {
+        return SHREWD_LV_VIEW_ERR_FULL;
+    }
+    nav->focus_shared[nav->focus_shared_count] = obj;
+    nav->focus_shared_count += 1;
+    lv_group_t *group = shrewd_lv_view_nav_focus(nav);
+    if (NULL != group) {
+        (void)lv_group_add_obj(group, obj);
+    }
+    return SHREWD_LV_VIEW_ERR_OK;
 }
 
 void shrewd_lv_view_nav_dispose(shrewd_lv_view_nav_t *nav) {

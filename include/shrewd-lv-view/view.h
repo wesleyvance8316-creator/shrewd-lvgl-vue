@@ -88,6 +88,14 @@ typedef struct shrewd_lv_view_page_desc shrewd_lv_view_page_desc_t;
 typedef struct shrewd_lv_view_page {
     const shrewd_lv_view_page_desc_t *desc;
     lv_obj_t *root; /**< widget tree; created/destroyed per release policy */
+    /**
+     * **这一层的焦点组**(`create()` 里把控件 `lv_group_add_obj` 进去)。
+     *
+     * 组由框架建、随这层销毁 —— 和 `root` 一样记在栈条目上,因为同一个 page
+     * 实例可以在栈里同时出现两次(递归 a→b→c→a)。`create()` 之前框架就把它
+     * 挂好了,`create()` 里直接用。
+     */
+    lv_group_t *focus;
 } shrewd_lv_view_page_t;
 
 /**
@@ -158,6 +166,8 @@ typedef struct shrewd_lv_view_nav_entry {
      * 免得后来的 create() 覆盖掉先来的,销毁时也只拆自己那棵。
      */
     lv_obj_t *root;
+    /** 这一层的焦点组,与 `root` 同生共死(见 `shrewd_lv_view_page_t::focus`)。 */
+    lv_group_t *focus;
 } shrewd_lv_view_nav_entry_t;
 
 /** 一个栈:分支或模态各一份。 */
@@ -172,6 +182,15 @@ typedef struct shrewd_lv_view_nav_stack {
 
 /** 分支数上限(tab 数)。 */
 #define SHREWD_LV_VIEW_NAV_BRANCHES 8
+
+/**
+ * 焦点:可登记的**输入设备**与**常驻控件**的个数上限。
+ *
+ * 常驻控件是壳的 tab、标题栏按钮这类不归任何页面的东西 —— 它们要一直能被
+ * 按键选中,所以导航换页时得跟着挪到新的活动组上(`lv_group_add_obj` 会自动
+ * 从旧组摘掉,挪是幂等的)。
+ */
+#define SHREWD_LV_VIEW_FOCUS_MAX 16
 
 /**
  * 导航:**分层的栈**(architecture.md §6.9)。
@@ -207,6 +226,15 @@ typedef struct shrewd_lv_view_nav {
     char current_name_buf[64];
     shrewd_basic_reflect_ref_t current_branch;
     uint32_t current_branch_val;
+
+    /**
+     * **焦点是导航状态的绑定** —— 换页时框架把活动层的组挂到这些 indev 上、
+     * 把常驻控件挪进那个组,不用手动同步(和标题栏同一个道理)。
+     */
+    lv_indev_t *focus_indevs[SHREWD_LV_VIEW_FOCUS_MAX];
+    size_t focus_indev_count;
+    lv_obj_t *focus_shared[SHREWD_LV_VIEW_FOCUS_MAX];
+    size_t focus_shared_count;
 } shrewd_lv_view_nav_t;
 
 /**
@@ -535,6 +563,47 @@ void shrewd_lv_view_emits_dump(const shrewd_lv_view_emits_t *emits,
  * **重叠拷贝是 UB**(§15)。这里走一个临时副本,哪儿都安全。
  */
 int shrewd_lv_view_ref_sync(shrewd_basic_reflect_ref_t *ref);
+
+/*
+ * ==========================================================================
+ * 焦点:按键 / 编码器导航
+ * ==========================================================================
+ *
+ * 没有触摸的板子靠按键或编码器操作 —— 那就要 **LVGL 的焦点组**(`lv_group_t`)
+ * + 一个 `LV_INDEV_TYPE_KEYPAD` / `LV_INDEV_TYPE_ENCODER` 的 indev。框架负责
+ * **让焦点跟着导航走**:
+ *
+ *   - 每一层(栈条目)一个组,框架建、随这层销毁 —— 和 widget 树同生共死,
+ *     所以退回上一页时焦点自然回到上一页原来的位置;
+ *   - 换页时把活动层的组挂到**登记过的 indev** 上,常驻控件(壳的 tab 之类)
+ *     挪进那个组 —— 和标题栏是同一个道理:**导航状态的绑定**,不用手动同步。
+ *
+ * 页面要做的只有两件事:`create()` 里把控件 `lv_group_add_obj(p->focus, obj)`,
+ * 以及把 indev 登记一次。
+ */
+
+/**
+ * 登记一个**要被导航驱动**的输入设备。
+ *
+ * 只认 `LV_INDEV_TYPE_KEYPAD` 与 `LV_INDEV_TYPE_ENCODER` —— 指针设备不需要组
+ * (鼠标/触摸点哪算哪)。换页时框架调 `lv_indev_set_group()`,焦点跟着页面走。
+ *
+ * @return `SHREWD_LV_VIEW_ERR_FULL` 登记满了(上限 `SHREWD_LV_VIEW_FOCUS_MAX`)。
+ */
+int shrewd_lv_view_focus_register(shrewd_lv_view_nav_t *nav, lv_indev_t *indev);
+
+/**
+ * 登记一个**常驻控件**:不归任何页面、但一直要能被按键选中(壳的 tab、标题栏
+ * 按钮这类)。换页时框架把它挪进新的活动组 —— `lv_group_add_obj` 会自动从旧组
+ * 摘掉,所以重复挪是幂等的。
+ */
+int shrewd_lv_view_focus_share(shrewd_lv_view_nav_t *nav, lv_obj_t *obj);
+
+/**
+ * **当前活动层**的焦点组;还没有活动层时为 NULL。
+ * 页面自己一般不用调 —— `shrewd_lv_view_page_t::focus` 就是它。
+ */
+lv_group_t *shrewd_lv_view_nav_focus(shrewd_lv_view_nav_t *nav);
 
 /*
  * ==========================================================================

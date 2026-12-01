@@ -16,6 +16,7 @@
  *   --visit ID    深链:直接落到某台设备的详情页
  *   --branch N    落到某个分支(0=设备 / 1=设置),截帧/诊断用
  *   --shot FILE   退出前截一帧(P6 PPM),看版面用
+ *   --keys N      无头合成 N 次「下一个控件」,截帧上看得见焦点框走到了哪
  *
  * 框架不持有主循环(design.md §9.2)—— 也不持有窗口,显示/输入接入在
  * `platform/sdl_port.c`,那正是接自己板子时要写的那层。
@@ -67,6 +68,7 @@ int main(int argc, char **argv) {
     const char *state_path = NULL;
     long visit_id = 0;
     long branch = -1;
+    long keys = 0;
     const char *shot = NULL;
     for (int i = 1; i < argc; ++i) {
         if ((0 == strcmp(argv[i], "--ticks")) && (i + 1 < argc)) {
@@ -79,6 +81,8 @@ int main(int argc, char **argv) {
             branch = strtol(argv[++i], NULL, 10); /* 落到某个分支(0=设备 / 1=设置) */
         } else if ((0 == strcmp(argv[i], "--shot")) && (i + 1 < argc)) {
             shot = argv[++i]; /* 截一帧出来看(P6 PPM) */
+        } else if ((0 == strcmp(argv[i], "--keys")) && (i + 1 < argc)) {
+            keys = strtol(argv[++i], NULL, 10); /* 合成 N 次按键 */
         }
     }
 
@@ -129,6 +133,13 @@ int main(int argc, char **argv) {
     }
     if ((SHREWD_LV_VIEW_ERR_OK != shrewd_lv_view_shell_add_tab(&shell, "设备"))
         || (SHREWD_LV_VIEW_ERR_OK != shrewd_lv_view_shell_add_tab(&shell, "设置"))) {
+        return 1;
+    }
+
+    /* 按键导航:把 indev 交给导航 —— 焦点跟着页面走,不用手动同步。
+       (tab 已经被 shell 自己登记成常驻控件,一直能被选中。) */
+    if (SHREWD_LV_VIEW_ERR_OK != shrewd_lv_view_focus_register(&app.nav, port.keypad)) {
+        printf("demo: FAILED focus_register\n");
         return 1;
     }
 
@@ -215,8 +226,30 @@ int main(int argc, char **argv) {
         }
     }
 
+    /*
+     * **自检 3:焦点真接上了** —— 组是空的、或按键设备没挂在活动组上,都说明
+     * 少了 `lv_group_add_obj` 或 `focus_register`,而界面看着可能还挺正常。
+     */
+    {
+        lv_group_t *grp = shrewd_lv_view_nav_focus(&app.nav);
+        if ((NULL == grp) || (0 == lv_group_get_obj_count(grp))) {
+            printf("demo: FAILED focus group is empty\n");
+            return 1;
+        }
+        if (lv_indev_get_group(port.keypad) != grp) {
+            printf("demo: FAILED keypad is not on the active group\n");
+            return 1;
+        }
+        printf("[focus] group objects = %u\n", (unsigned)lv_group_get_obj_count(grp));
+    }
+
     long n = 0;
     while (0 == sdl_port_wants_quit(&port)) {
+        /* 合成按键:一帧一次,和真按一样走 SDL 事件 → indev → 组。 */
+        if (0 < keys) {
+            sdl_port_tap(&port, LV_KEY_NEXT); /* 下一个控件 */
+            keys -= 1;
+        }
         sdl_port_poll(&port);
         (void)shrewd_lv_view_app_step(&app);
         n += 1;
@@ -224,6 +257,22 @@ int main(int argc, char **argv) {
             break;
         }
         sdl_port_delay(16); /* 约 60fps */
+    }
+
+    /* 诊断:按键走完了,焦点落在第几个控件上(截帧上不一定看得见)。 */
+    {
+        lv_group_t *g = shrewd_lv_view_nav_focus(&app.nav);
+        lv_obj_t *f = (NULL != g) ? lv_group_get_focused(g) : NULL;
+        int idx = -1;
+        if (NULL != g) {
+            uint32_t n = lv_group_get_obj_count(g);
+            for (uint32_t i = 0; i < n; ++i) {
+                if (lv_group_get_obj_by_index(g, i) == f) {
+                    idx = (int)i;
+                }
+            }
+        }
+        printf("[focus] final focused index = %d\n", idx);
     }
 
     /* 截帧:诊断用 —— 跑了 N 帧之后的画面。 */

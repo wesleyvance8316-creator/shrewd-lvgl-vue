@@ -157,3 +157,15 @@ add_test(NAME shrewd-lv-view.fault COMMAND shrewd-lv-view-fault)
 endif()
 
 # Test binaries return non-zero on failure, so a plain COMMAND run is enough.
+
+# 焦点组的单测(按键 / 编码器导航)。
+add_executable(shrewd-lv-view-focus
+        test_focus.c
+        lvgl_fixture.c)
+
+target_link_libraries(shrewd-lv-view-focus
+        PRIVATE
+            shrewd-lv-view
+            shrewd-lv-view-warnings)
+
+add_test(NAME shrewd-lv-view.focus COMMAND shrewd-lv-view-focus)

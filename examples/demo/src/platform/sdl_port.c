@@ -30,6 +30,76 @@ static void sdl_flush(lv_display_t *disp, const lv_area_t *area, uint8_t *px_map
 
 static int g_reads;
 
+/** 排队:一按一放地播出去。 */
+static void sdl_key_push(sdl_port_t *p, uint32_t key) {
+    if ((0 == key) || (sizeof(p->keys) / sizeof(p->keys[0]) <= p->key_count)) {
+        return;
+    }
+    p->keys[p->key_count] = key;
+    p->key_count += 1;
+}
+
+/*
+ * 按键读取:队列里**一按一放**播出去。
+ *
+ * 每读到一次「按下」,下一次读就报「松开」—— 少了这一放,LVGL 会把连着的按下
+ * 当成一次长按,焦点一步都不走(真人按没这问题,因为一次按键天然横跨好几帧)。
+ */
+static void sdl_keypad_read(lv_indev_t *indev, lv_indev_data_t *data) {
+    sdl_port_t *p = (sdl_port_t *)lv_indev_get_user_data(indev);
+    if (NULL == p) {
+        data->state = LV_INDEV_STATE_RELEASED;
+        return;
+    }
+    if (0 != p->key_phase) { /* 这一读是「松开」 */
+        data->key = p->key;
+        data->state = LV_INDEV_STATE_RELEASED;
+        p->key_phase = 0;
+        return;
+    }
+    if (0 == p->key_count) {
+        data->key = p->key;
+        data->state = LV_INDEV_STATE_RELEASED;
+        return;
+    }
+    p->key = p->keys[0];
+    data->key = p->key;
+    data->state = LV_INDEV_STATE_PRESSED;
+    for (size_t i = 1; i < p->key_count; ++i) {
+        p->keys[i - 1] = p->keys[i];
+    }
+    p->key_count -= 1;
+    p->key_phase = 1;
+}
+
+/*
+ * SDL 键 → LVGL 键。认不出的返回 0(不当按键)。
+ *
+ * **键义是应用的决定**。LVGL 自己的约定是:方向键**发给控件**(滑块拿左右
+ * 调值),移动焦点用 `LV_KEY_NEXT/PREV`(Tab / Shift+Tab)。板子上常见的只有
+ * 四向键 + 确认,所以这里把上下映射成「上一个 / 下一个控件」、左右留给控件
+ * 调值 —— 换一种键就换这一张表,别处不用动。
+ */
+static uint32_t sdl_map_key(SDL_Keycode sym) {
+    switch (sym) {
+    case SDLK_UP:
+        return LV_KEY_PREV;
+    case SDLK_DOWN:
+        return LV_KEY_NEXT;
+    case SDLK_TAB:
+        return LV_KEY_NEXT;
+    case SDLK_LEFT:
+        return LV_KEY_LEFT;
+    case SDLK_RIGHT:
+        return LV_KEY_RIGHT;
+    case SDLK_RETURN:
+    case SDLK_SPACE:
+        return LV_KEY_ENTER;
+    default:
+        return 0;
+    }
+}
+
 static void sdl_pointer_read(lv_indev_t *indev, lv_indev_data_t *data) {
     sdl_port_t *p = (sdl_port_t *)lv_indev_get_user_data(indev);
     if (NULL == p) {
@@ -112,6 +182,14 @@ int sdl_port_init(sdl_port_t *p, int32_t hor_res, int32_t ver_res, const char *t
     lv_indev_set_display(pointer, disp);
     p->pointer = pointer;
     p->state = LV_INDEV_STATE_RELEASED;
+
+    /* 按键:方向 + Enter。焦点由框架按导航状态挂组(§焦点)。 */
+    lv_indev_t *keypad = lv_indev_create();
+    lv_indev_set_type(keypad, LV_INDEV_TYPE_KEYPAD);
+    lv_indev_set_read_cb(keypad, sdl_keypad_read);
+    lv_indev_set_user_data(keypad, p);
+    lv_indev_set_display(keypad, disp);
+    p->keypad = keypad;
     return 0;
 }
 
@@ -128,6 +206,14 @@ void sdl_port_poll(sdl_port_t *p) {
         case SDL_KEYDOWN:
             if (SDLK_ESCAPE == e.key.keysym.sym) {
                 p->quit = 1;
+                break;
+            }
+            {
+                uint32_t key = sdl_map_key(e.key.keysym.sym);
+                if (0 != key) {
+                    sdl_key_push(p, key); /* 排队,一按一放地播出去 */
+                    printf("[key] press %u\n", (unsigned)key);
+                }
             }
             break;
         case SDL_MOUSEMOTION:
@@ -157,6 +243,44 @@ int sdl_port_wants_quit(const sdl_port_t *p) {
 
 void sdl_port_delay(unsigned int ms) {
     SDL_Delay(ms);
+}
+
+/** LVGL 键 → SDL 键(sdl_map_key 的逆)。 */
+static SDL_Keycode sdl_unmap_key(uint32_t key) {
+    switch (key) {
+    case LV_KEY_PREV:
+        return SDLK_UP;
+    case LV_KEY_NEXT:
+        return SDLK_DOWN;
+    case LV_KEY_LEFT:
+        return SDLK_LEFT;
+    case LV_KEY_RIGHT:
+        return SDLK_RIGHT;
+    case LV_KEY_ENTER:
+        return SDLK_RETURN;
+    default:
+        return SDLK_UNKNOWN;
+    }
+}
+
+void sdl_port_tap(sdl_port_t *p, uint32_t key) {
+    if (NULL == p) {
+        return;
+    }
+    SDL_Keycode sym = sdl_unmap_key(key);
+    if (SDLK_UNKNOWN == sym) {
+        return;
+    }
+    /*
+     * **只投按下,不投松开** —— 两个事件会挤进同一轮 `sdl_port_poll`,队列被
+     * 一次抽干,indev 只看得见「松开」,焦点一步都不走。松开由
+     * `sdl_keypad_read` 报完一遍按下后自己翻掉,正好一帧宽。
+     */
+    SDL_Event down;
+    (void)memset(&down, 0, sizeof(down));
+    down.type = SDL_KEYDOWN;
+    down.key.keysym.sym = sym;
+    (void)SDL_PushEvent(&down);
 }
 
 int sdl_port_shot(const sdl_port_t *p, const char *path) {
