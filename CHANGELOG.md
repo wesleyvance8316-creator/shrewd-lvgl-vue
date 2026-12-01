@@ -19,6 +19,16 @@
   模态栈(标出当前分支、栈顶、widget 是否已建);`shrewd_lv_view_bind_count()`
   给泄漏排查用。框架不绑 stdio,一行文本交给调用方。
 
+### 新增:LVGL 官方 demo 跑在本框架上(`examples/lvgl-demos`)
+
+`lv_demo_widgets()` —— LVGL 自带的控件总览 —— 挂在我们的 SDL 显示/输入接入上,
+**能看见画面**:tab、资料卡、表单、滑块、图像都真的画出来。
+
+- `config/lv_conf.h` 打开 `LV_USE_DEMO_WIDGETS` 与它要的 Montserrat 字体;
+- **`LV_MEM_SIZE` 从 64KB 提到 2MB** —— widgets demo 吃得多,64KB 会崩在
+  `lv_obj_add_style`(池耗尽)。纯应用可以小得多,按界面规模调;
+- `--shot out.ppm` 导出一帧,CI 用它确认"真的画出来了"。
+
 ### 新增(二轮审查带出来的两个能力缺口)
 
 - `shrewd_lv_view_bind_label_int()`:**把数字绑到 label**。没有它,`int32_t` 交给

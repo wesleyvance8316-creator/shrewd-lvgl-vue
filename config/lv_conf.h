@@ -24,6 +24,16 @@
  * `src/core/lv_obj_class_private.h`,公共树只有前向声明。不开这个,
  * 私有头不安装,组件库就造不了新控件。
  */
+/* --- LVGL 官方 widgets demo(design.md §16:能看见画面)-------------- */
+#define LV_USE_DEMO_WIDGETS 1
+
+#define LV_FONT_MONTSERRAT_12 1
+#define LV_FONT_MONTSERRAT_14 1
+#define LV_FONT_MONTSERRAT_16 1
+#define LV_FONT_MONTSERRAT_18 1
+#define LV_FONT_MONTSERRAT_20 1
+#define LV_FONT_MONTSERRAT_24 1
+
 #define LV_USE_PRIVATE_API 1
 
 /**
@@ -44,6 +54,6 @@
  * 内建分配器的内存池。64 KiB 是 lvgl 默认值,按目标板调整 —— 这是嵌入式上
  * 最常动的一个旋钮,写在这里是为了让它可被发现。
  */
-#define LV_MEM_SIZE (64 * 1024U)
+#define LV_MEM_SIZE (2 * 1024 * 1024U)
 
 #endif /* LV_CONF_H */

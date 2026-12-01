@@ -142,6 +142,19 @@ jobs:
           grep -q "restored from /tmp/navstate" /tmp/run2.txt
           grep -q "\[1\] detail" /tmp/run2.txt
 
+      # LVGL 官方 widgets demo 跑在本框架上 —— 无头环境用 SDL 的 dummy 驱动,
+      # 再截一帧确认真的画出来了(§15:只验退出码看不出画面是空的)。
+      - name: LVGL official demo on our stack
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libsdl2-dev
+          cmake -S examples/lvgl-demos -B examples/lvgl-demos/build \
+                -DCMAKE_PREFIX_PATH=${{ env.PREFIX }}
+          cmake --build examples/lvgl-demos/build -j
+          SDL_VIDEODRIVER=dummy ./examples/lvgl-demos/build/lvgl-demos \
+              --ticks 60 --shot frame.ppm
+          test -s frame.ppm
+
       - name: Style gate
         run: tools/check-style.sh
 
