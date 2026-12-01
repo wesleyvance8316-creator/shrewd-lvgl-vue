@@ -155,6 +155,18 @@ int main(int argc, char **argv) {
         }
     }
 
+    /*
+     * **自检 1:列表真的建出来了** —— CI 只看退出码,坏掉的界面照样 `exit 0`。
+     * 只在 **home 还是活动页** 时验:home 是 `DESTROY_ON_EXIT`,被盖住树就拆了,
+     * 那时数它等于数一个已销毁的容器。虚拟化只物化可视窗口,所以验"有没有行"。
+     */
+    if (NULL != g_home.base.root) {
+        if ((NULL == g_home.list) || (0 == lv_obj_get_child_count(g_home.list))) {
+            printf("demo: FAILED device list is empty\n");
+            return 1;
+        }
+    }
+
     /* 深链:直接落到某台设备 —— 也用来制造"值得存下来"的栈。 */
     if (0 < visit_id) {
         int32_t id = (int32_t)visit_id;
@@ -177,19 +189,6 @@ int main(int argc, char **argv) {
         sdl_port_delay(16); /* 约 60fps */
     }
 
-    /*
-     * **自检** —— 同原型:CI 只看退出码,界面坏了它看不出来(§15)。
-     * 虚拟化列表只物化可视窗口,所以验"有没有行",不验行数。
-     */
-    if (0 == lv_obj_get_child_count(g_home.list)) {
-        printf("demo: FAILED device list is empty\n");
-        return 1;
-    }
-    if (0 == shrewd_lv_view_nav_depth(&app.nav)) {
-        printf("demo: FAILED nav is empty\n");
-        return 1;
-    }
-
     /* 退出前把栈存下来 —— 断电 / 重启后从这里接着走(§8.6)。 */
     if (NULL != state_path) {
         int st = demo_persist_save(&app.nav, state_path);
@@ -199,6 +198,12 @@ int main(int argc, char **argv) {
     /* 诊断:退出前把"现在在哪、还剩几个绑定"打出来。 */
     shrewd_lv_view_nav_dump(&app.nav, demo_trace, NULL);
     printf("[diag] live bindings = %zu\n", shrewd_lv_view_bind_count());
+
+    /* 自检 2:栈没被清空 —— **在收尾之前**验,收尾会把 nav 清掉。 */
+    if (0 == shrewd_lv_view_nav_depth(&app.nav)) {
+        printf("demo: FAILED nav is empty\n");
+        return 1;
+    }
 
     demo_feed_stop();
     shrewd_lv_view_bridge_dispose(&bridge);
