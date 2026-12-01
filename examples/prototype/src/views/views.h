@@ -11,6 +11,7 @@
 typedef struct {
     shrewd_lv_view_page_t base;
     shrewd_lv_view_list_t list; /* ref 槽位 */
+    lv_obj_t *container;        /* 列表容器 —— 自检用(§15) */
     shrewd_basic_reflect_ref_t source;
     device_t **devices;
     uint32_t count;

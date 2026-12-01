@@ -47,6 +47,7 @@ static void row_clicked(lv_event_t *e) {
 static lv_obj_t *row_build(void *ctx, lv_obj_t *container, const void *item, void *instance) {
     (void)ctx;
     row_t *row = (row_t *)instance;
+    fprintf(stderr, "DBG row_build container=%p item=%p\n", (void *)container, item);
     if (NULL == row) {
         return NULL;
     }
@@ -108,6 +109,7 @@ static int home_enter(shrewd_lv_view_page_t *base) {
     /* 结构变化走对账:把数据给上,列表自己增删复用。 */
     p->source.items = demo_devices;
     p->source.count = DEMO_DEVICE_COUNT;
+    fprintf(stderr, "DBG home_enter count=%u\n", p->source.count);
     return shrewd_lv_view_ref_sync(&p->source_ref);
 }
 

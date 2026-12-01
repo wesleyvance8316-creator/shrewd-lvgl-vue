@@ -81,6 +81,7 @@ static int home_create(shrewd_lv_view_page_t *p, lv_obj_t *container, const void
     h->list.items = h->devices;
     h->list.count = h->count;
     (void)shrewd_basic_reflect_ref_init(&h->source, &h->list, sizeof(h->list));
+    h->container = list; /* 自检要数行 */
     return shrewd_lv_view_bind_list(list, &h->source, &home_list_desc, h);
 }
 

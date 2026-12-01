@@ -109,11 +109,26 @@ int main(void) {
     }
 
     feed_stop();
+    /*
+     * **自检** —— CI 只验退出码,坏掉的界面照样 `exit 0`(§15:原型的设备列表
+     * 曾经一直是空的,而 CI 全程是绿的)。这里自己喊。
+     */
+    uint32_t rows = lv_obj_get_child_count(home.container);
+    if (DEVICES != rows) {
+        printf("prototype: FAILED list has %u rows, expected %d\n", rows, DEVICES);
+        return 1;
+    }
+    /* 循环里 push 又 pop 了 detail,所以结束时栈里只剩 home。 */
+    if (1 != shrewd_lv_view_nav_depth(&app.nav)) {
+        printf("prototype: FAILED nav depth %zu, expected 1\n", shrewd_lv_view_nav_depth(&app.nav));
+        return 1;
+    }
+
     shrewd_lv_view_bridge_dispose(&bridge);
     shrewd_lv_view_nav_dispose(&app.nav);
     /* 壳的 widget 最后删:它绑着 nav 的 ref,顺序反过来会在
        重跑 nav_init 时丢订阅链(view.h 的约定)。 */
     lv_obj_delete(shell.root);
-    printf("prototype: ok\n");
+    printf("prototype: ok (%u rows)\n", rows);
     return 0;
 }

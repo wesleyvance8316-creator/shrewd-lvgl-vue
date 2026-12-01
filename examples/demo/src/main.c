@@ -177,6 +177,19 @@ int main(int argc, char **argv) {
         sdl_port_delay(16); /* 约 60fps */
     }
 
+    /*
+     * **自检** —— 同原型:CI 只看退出码,界面坏了它看不出来(§15)。
+     * 虚拟化列表只物化可视窗口,所以验"有没有行",不验行数。
+     */
+    if (0 == lv_obj_get_child_count(g_home.list)) {
+        printf("demo: FAILED device list is empty\n");
+        return 1;
+    }
+    if (0 == shrewd_lv_view_nav_depth(&app.nav)) {
+        printf("demo: FAILED nav is empty\n");
+        return 1;
+    }
+
     /* 退出前把栈存下来 —— 断电 / 重启后从这里接着走(§8.6)。 */
     if (NULL != state_path) {
         int st = demo_persist_save(&app.nav, state_path);
