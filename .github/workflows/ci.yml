@@ -155,6 +155,25 @@ jobs:
               --ticks 60 --shot frame.ppm
           test -s frame.ppm
 
+      # 交叉编译 + qemu 跑测试:arm64 与 arm32 各一轮。
+      #
+      # **重点是 arm32** —— 那里 `long` 只有 4 字节、`sizeof(long) != sizeof(void*)`,
+      # 把 `long` 当 `size_t`/指针用的地方会现形;arm64 碰巧和 x86-64 同宽,单跑它
+      # 这类问题一律测不出来。**g++ 必须一起装**:lvgl 是 `LANGUAGES C CXX`,只钉 C
+      # 的话 CMake 捞到宿主的 x86 g++,`CMAKE_SIZEOF_VOID_P` 变成 8,32 位的消费者
+      # 就找不到 lvgl 这个包了(见 cmake/toolchain-*.cmake)。
+      #
+      # 不验内核 / 驱动 / 触摸屏 —— 那是板子 BSP 的事,框架只认
+      # `lv_display_t` / `lv_indev_t`(design.md §7.7)。
+      - name: Cross-compile and test (arm64 + arm32, under qemu)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-aarch64-linux-gnu g++-aarch64-linux-gnu \
+            gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf \
+            qemu-user
+          tools/cross-smoke.sh
+
       - name: Style gate
         run: tools/check-style.sh
 

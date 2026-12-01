@@ -428,6 +428,7 @@ static void my_event_cb(const lv_obj_class_t *cls, lv_event_t *e) {
 | 按键**选不到**列表行/按钮 | 控件没进焦点组。`create()` 里 `lv_group_add_obj(p->focus, obj)` —— 不进组就遍历不到 |
 | 按键焦点**看不见** | 默认主题的焦点描边只挂在 `LV_STATE_FOCUS_KEY`(gridnav 专用),焦点组给的是 `LV_STATE_FOCUSED`。自己补一条描边样式 |
 | 合成按键**一步都不走** | 连着只报「按下」被当成一次长按。一按一放,中间隔一帧 |
+| 交叉编译后 `find_package(lvgl)` 报 **(64bit) not compatible** | 工具链只钉了 C、没钉 CXX。lvgl 是 `LANGUAGES C CXX`,CMake 捞到**宿主的 x86 g++**,`CMAKE_SIZEOF_VOID_P` 变成 8 并烧进包版本文件。**C 和 C++ 都要钉** |
 
 ---
 
@@ -557,3 +558,45 @@ target_link_libraries(app PRIVATE shrewd-lv-view::shrewd-lv-view)
 
 自检:`tools/check-style.sh`(clang-format / clang-tidy / 条件括号),
 `ctest --test-dir build`。
+
+### 交叉编译(arm64 / arm32)与 qemu 验证
+
+目标是嵌入式 Linux,那就得证明它在 ARM 上**编译得过、跑得对** —— 只在 x86 桌面
+上绿是不够的。做法是交叉编译 + `qemu-user` 跑测试:
+
+```sh
+# 两个架构各一轮:交叉编译依赖 → 交叉编译框架与测试 → qemu 下跑 ctest
+tools/cross-smoke.sh              # 或 tools/cross-smoke.sh armhf --clean
+```
+
+`CMake` 原生支持 `CMAKE_CROSSCOMPILING_EMULATOR` —— 工具链文件里设成 qemu,
+**`ctest` 一行不用改**,每个测试二进制自动被 qemu 包一层。测试本来就是无头夹具,
+不需要显示、不需要 SDL。
+
+需要的包(交叉 g++ **必须一起装**,原因见下):
+
+```
+sudo apt install -y gcc-aarch64-linux-gnu g++-aarch64-linux-gnu \
+                    gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf qemu-user
+```
+
+**重点是 arm32** —— 那里 `long` 只有 4 字节、`sizeof(long) != sizeof(void*)`,
+把 `long` 当 `size_t` / 指针用的地方会现形。arm64 碰巧和 x86-64 同宽,**单跑它
+这类问题一律测不出来**。
+
+**踩到一个静默陷阱,记在这里**:工具链**只钉 `CMAKE_C_COMPILER` 是不够的**。
+lvgl 是 `project(lvgl LANGUAGES C CXX)`,必然启用 C++;只钉 C 的话 CMake 会捞到
+**宿主的 x86 g++**,于是编译用 ARM(库是对的)、`CMAKE_SIZEOF_VOID_P` 却按启用的
+语言算拿到 8,`lvglConfigVersion.cmake` 烧进 `"8"`,**32 位的消费者做
+`find_package(lvgl)` 时被判定「version: 9.6.0 (64bit) not compatible」而找不到**。
+arm64 碰巧也是 8 字节,一路绿灯 —— 只有 arm32 能把它逼出来。
+`cmake/toolchain-*.cmake` 两个都钉了 C 与 C++,`tools/cross-smoke.sh` 还加了预检,
+缺工具直接把安装命令打出来。
+
+**验不到的**:内核 / 驱动 / fbdev / evdev / 触摸屏(那是板子 BSP 的事,框架只认
+`lv_display_t` / `lv_indev_t`,design.md §7.7)、大端(ARM 是小端,和 x86 一样)。
+要验到内核那一层得 `qemu-system` + ARM 发行版镜像,那验的是 BSP 不是框架。
+
+**SDL 的 demo 只在 x86 上跑** —— SDL2 交叉编译要装 ARM 的 `libsdl2-dev` 或自己编
+一份,麻烦且不增加验证价值(它只是「怎么接显示/输入」的样本)。交叉验证的对象是
+框架 + 测试 + 组件库。

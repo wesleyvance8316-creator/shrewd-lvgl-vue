@@ -16,6 +16,10 @@
 #   --prefix DIR       install prefix (default: <root>/build/prefix)
 #   --build-type TYPE  CMAKE_BUILD_TYPE (default: Release)
 #   --lv-conf FILE     lvgl configuration (default: <root>/config/lv_conf.h)
+#   --build-tree DIR   dependency build trees (default: <root>/build/deps)
+#   --toolchain FILE   CMAKE_TOOLCHAIN_FILE —— 交叉编译时用(见 cmake/*.cmake);
+#                      **每个架构要给自己的 --prefix 与 --build-tree**,否则 ARM
+#                      的依赖会被装到宿主的前缀里、构建树也会互相覆盖
 #   --clean            drop the dependency build trees and the prefix first
 set -eu
 
@@ -24,6 +28,8 @@ root=$(dirname "$here")
 prefix="$root/build/prefix"
 build_type=Release
 lv_conf="$root/config/lv_conf.h"
+build_tree="$root/build/deps"
+toolchain=""
 clean=0
 
 while [ $# -gt 0 ]; do
@@ -40,13 +46,22 @@ while [ $# -gt 0 ]; do
             lv_conf=$2
             shift 2
             ;;
+        --build-tree)
+            build_tree=$2
+            shift 2
+            ;;
+        --toolchain)
+            toolchain=$2
+            shift 2
+            ;;
         --clean)
             clean=1
             shift
             ;;
         -h | --help)
             echo "usage: tools/build-deps.sh [--prefix DIR]" \
-                 "[--build-type TYPE] [--lv-conf FILE] [--clean]"
+                 "[--build-type TYPE] [--lv-conf FILE] [--build-tree DIR]" \
+                 "[--toolchain FILE] [--clean]"
             exit 0
             ;;
         *)
@@ -64,7 +79,12 @@ fi
 
 if [ "$clean" -eq 1 ]; then
     echo "== clean"
-    rm -rf "$root/build/deps" "$prefix"
+    rm -rf "$build_tree" "$prefix"
+fi
+
+if [ -n "$toolchain" ] && [ ! -f "$toolchain" ]; then
+    echo "build-deps: no toolchain file at $toolchain" >&2
+    exit 1
 fi
 
 mkdir -p "$prefix"
@@ -82,11 +102,12 @@ build_one() {
         echo "            (run tools/fetch-deps.sh first)" >&2
         exit 1
     fi
-    bdir="$root/build/deps/$label"
+    bdir="$build_tree/$label"
     echo "== $label: configure"
     cmake -S "$src" -B "$bdir" \
         -DCMAKE_BUILD_TYPE="$build_type" \
         -DCMAKE_INSTALL_PREFIX="$prefix" \
+        ${toolchain:+-DCMAKE_TOOLCHAIN_FILE="$toolchain"} \
         "$@"
     echo "== $label: build"
     cmake --build "$bdir" --parallel

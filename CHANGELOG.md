@@ -11,6 +11,40 @@
 
 ## [Unreleased]
 
+### 新增:交叉编译验证(arm64 / arm32 + qemu)
+
+目标是嵌入式 Linux,那就得证明它在 ARM 上**编译得过、跑得对** —— 只在 x86 桌面上
+绿不算。`tools/cross-smoke.sh` 两个架构各一轮:交叉编译依赖 → 交叉编译框架与测试
+→ **qemu 下跑 ctest**。CMake 的 `CMAKE_CROSSCOMPILING_EMULATOR` 一设,ctest 一行
+不用改(测试本来就是无头夹具,不需要显示)。
+
+- `cmake/toolchain-arm64.cmake` / `cmake/toolchain-armhf.cmake`;
+- `tools/build-deps.sh` 加 `--toolchain` 与 `--build-tree`(**每个架构要自己的
+  前缀与构建树**,否则 ARM 的依赖会装到宿主前缀里、构建树互相覆盖);
+- `tools/cross-smoke.sh` 加预检:缺工具直接把 `apt install` 命令打出来;
+- CI 加一步,arm64 + arm32 各跑一轮。
+
+**两个架构都是 13/13 全过,arm32 零警告**(`-Wconversion` 等全开)。
+
+**重点在 arm32**:那里 `long` 只有 4 字节、`sizeof(long) != sizeof(void*)`,把
+`long` 当 `size_t` / 指针用的地方会现形。arm64 碰巧和 x86-64 同宽,单跑它这类
+问题一律测不出来。
+
+### 修:交叉工具链只钉 C,漏了 CXX —— 32 位消费者找不到 lvgl
+
+**arm32 逼出来的一个静默陷阱。** lvgl 是 `project(lvgl LANGUAGES C CXX)`,必然
+启用 C++;工具链只钉 `CMAKE_C_COMPILER` 的话 CMake 会捞到**宿主的 x86 g++**:
+
+- 编译用 ARM 交叉 gcc → **库是对的**(实测 `ELF 32-bit ... ARM, EABI5`);
+- 而 `CMAKE_SIZEOF_VOID_P` 按**启用的语言**算,拿到 8;
+- 于是 `write_basic_package_version_file` 把 `"8"` 烧进 `lvglConfigVersion.cmake`;
+- 32 位的消费者 `find_package(lvgl 9.6)` 时被判定
+  「version: 9.6.0 (64bit) … not compatible」,**直接找不到包**。
+
+**arm64 碰巧对**(它本来就 8 字节),一路绿灯过去 —— 要不是跑 arm32,这个坑会
+一直躺着。两个工具链现在都钉 C 与 C++;修完 arm64 / arm32 的包版本文件分别是
+`8` / `4`,各自正确。
+
 ### 新增:焦点组 —— 按键 / 编码器导航
 
 没有触摸的板子靠按键或编码器操作,那就要 LVGL 的焦点组。框架负责**让焦点跟着
