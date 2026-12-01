@@ -138,4 +138,22 @@ target_link_libraries(shrewd-lv-view-bench
 add_test(NAME shrewd-lv-view.bench COMMAND shrewd-lv-view-bench)
 
 
+# 分配失败路径的单测(§15)。注入器**直接定义** malloc/calloc/realloc,
+# 静态库里来的调用也会解析到这里 —— 不用改那个预编译好的库。
+#
+# **ASAN 构建里不建它**:注入器的强符号会压过 ASAN 自己的分配器,两边打架。
+# 故障注入测的是"分配失败之后的行为",不是内存错误,ASAN 那边不缺它。
+if(NOT CMAKE_C_FLAGS MATCHES "fsanitize")
+add_executable(shrewd-lv-view-fault
+        test_fault.c
+        fault_alloc.c
+        lvgl_fixture.c)
+
+target_link_libraries(shrewd-lv-view-fault
+        PRIVATE
+            shrewd-lv-view
+            shrewd-lv-view-warnings)
+add_test(NAME shrewd-lv-view.fault COMMAND shrewd-lv-view-fault)
+endif()
+
 # Test binaries return non-zero on failure, so a plain COMMAND run is enough.

@@ -26,6 +26,20 @@
 - `shrewd_lv_view_ref_sync()`:**安全地重广播槽位现值**。等价于
   `ref_set(ref, ref->slot, size)`,但那种写法是 `memcpy(x, x, n)` —— 重叠拷贝是 UB。
 
+### 测试工具(不引测试框架)
+
+- **`tests/check.h`**:共享断言。`check_eq_i32/u32/ptr/str` **带期望值与实际值** ——
+  以前只有 `FAIL <描述>`,看不到差多少,排查时得自己临时加 printf。
+- **`tests/fault_alloc.{h,c}`**:**分配器故障注入**。四轮审查里至少五条 bug 躲在
+  "分配失败"这条路上,而测试一次都没走过 —— 缺的是注入器,不是测试框架。
+  注入器**直接定义 `malloc`/`calloc`/`realloc`**,静态库里来的调用也解析到这里
+  (试过 `-Wl,--wrap`,对 `libshrewd-basic.a` 里的调用一个都没接到)。
+- `tests/test_fault.c` 三条:error path 的 push 不许弄坏栈、失败的 bind 不许留
+  悬垂钩子、坏快照不许半截生效。**变异验证过**:摘掉 `entry_abort` 立刻红。
+
+**为什么不引 GTest / CMock**:GTest 是 C++,而"纯 C"是本项目的产品属性;
+CMock 的 mock 掉 LVGL 等于不测了 —— 依赖都得真跑才可信。缺的从来不是组织方式。
+
 ### 修复(四轮代码审查,含 valgrind 实测的 use-after-free)
 
 **内存安全**
