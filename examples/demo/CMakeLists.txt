@@ -26,7 +26,9 @@ add_executable(demo
         src/views.c
         src/devices.c
         src/persist.c
-        src/platform/sdl_port.c)
+        src/platform/sdl_port.c
+        # 中文字体子集(生成物)—— 改了界面文案要重跑 tools/build-font.sh
+        src/font/demo_cjk_font.gen.c)
 
 target_include_directories(demo PRIVATE src ${SDL2_INCLUDE_DIRS})
 target_link_libraries(demo PRIVATE

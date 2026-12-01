@@ -11,6 +11,44 @@
 
 ## [Unreleased]
 
+### 新增:中文字体子集(`tools/build-font.sh`)
+
+LVGL 自带的 Montserrat 只有拉丁字形,**中文一律是方块**。而中日韩有几万个字,
+整套塞进嵌入式里不现实 —— 现在做**子集**:扫描源码字符串字面量,把真正会显示的
+字生成进一个小字体(`examples/demo/src/font/demo_cjk_font.gen.{c,h}`,64 个汉字 +
+ASCII,16px)。
+
+- `tools/build-font.sh` 一条龙:fontTools 从 Noto 的 `.ttc` 抽出简体那面 →
+  扫字符集 → `lv_font_conv` 生成。**改了界面文案就重跑一次**。
+- **`--no-compress` 必须加** —— 默认的压缩位图(`bitmap_format = 1`)要
+  `LV_USE_FONT_COMPRESSED`,本工程没开,于是**文字排得出位置却一个像素都不画**
+  (静默失败)。脚本生成完会自己查一遍。
+- 字体是**应用**的决定,不进组件库:demo 用 `lv_theme_default_init(..., &font)`
+  按字体重建默认主题,再让组件库的主题叠上去。
+- 教程补了「中文:字体子集」一节(guide.md §10),连同两个坑一起写清楚。
+
+### 修复:demo 版面失衡 —— 尺寸不再写死,一律随容器推导
+
+四条叠在一起,所以看着整屏都歪:
+
+1. **页面根没给尺寸** —— `lv_obj_create` 不设尺寸就拿 LVGL 默认值
+   `LV_DPI_DEF`(130×130),三个页面全被裁进左上角一小块,右边一片空白。
+2. **组件库按屏幕算宽度** —— `demo_card` 用 `LV_HOR_RES`、`panel_summary`
+   的 gauge 写死 300;组件嵌面板、面板嵌页面,每层宽度都不一样。
+3. **壳的 flex 竖排被主题撑开** —— 默认主题给 obj 样式塞了 `pad_row`,
+   header/content/footer 之间多出 10px 缝,**底栏被顶出屏外**(tab 点不到)。
+4. **tab 不拉伸** —— 底栏是 flex 横排,按钮按内容定宽,全挤在左边。
+
+改法:页面根 `lv_pct(100)×lv_pct(100)` 占满容器、三页改 flex + `lv_pct` 排版、
+组件库宽度跟父走、壳的 `pad_row/pad_column` 显式归零、tab `flex_grow` 均分底栏。
+顺带修了 tab 高亮配色(LVGL 里按钮默认态用 `color_primary`、选中态用
+`color_secondary`,拿灰色当 secondary 会让"当前 tab"看着像没选中)。
+
+**诊断工具**:demo 端口补 `sdl_port_shot`(导出 P6 PPM),`--shot FILE` /
+`--branch N` 让三页都能一键截出来对 —— 改版面要看得见,不靠猜。
+
+
+
 ### 新增
 
 - **组件库样板** `demo_gauge` **自己画**了(`LV_EVENT_DRAW_MAIN` + `lv_draw_rect`,

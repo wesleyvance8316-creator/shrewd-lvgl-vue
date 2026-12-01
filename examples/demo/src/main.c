@@ -27,6 +27,7 @@
 #include "demo/gauge.h"
 #include "demo/theme.h"
 #include "devices.h"
+#include "font/demo_cjk_font.gen.h"
 #include "persist.h"
 #include "platform/sdl_port.h"
 #include "views.h"
@@ -92,6 +93,23 @@ int main(int argc, char **argv) {
         fprintf(stderr, "SDL 起不来(无显示环境可设 SDL_VIDEODRIVER=dummy)\n");
         return 1;
     }
+
+    /*
+     * **中文字体** —— LVGL 自带的 Montserrat 只有拉丁字形,中文一律渲染成
+     * 方块。把默认主题按我们的字体重建一遍,再让组件库的主题叠上去。
+     *
+     * 字体是**应用**的决定,不进组件库:换个应用可能要别的字、别的字号。
+     * 字体本身是子集(`tools/build-font.sh` 生成),别把整套中日韩塞进来。
+     *
+     * 配色:按钮默认态是 `color_primary`、选中态是 `color_secondary`
+     * (lv_theme_default 里写死的关系),所以两者要**同色系拉开深浅** ——
+     * 拿灰色当 secondary 会让"当前 tab"看着像没选中。
+     */
+    (void)lv_theme_default_init(port.display,
+                                lv_palette_main(LV_PALETTE_BLUE),
+                                lv_palette_darken(LV_PALETTE_BLUE, 2),
+                                false,
+                                &demo_cjk_font);
 
     /* 组件库的主题:控件走 LVGL 主题,片段用同一份 token(§7.6)。 */
     if (SHREWD_LV_VIEW_ERR_OK != demo_theme_init(port.display, NULL)) {

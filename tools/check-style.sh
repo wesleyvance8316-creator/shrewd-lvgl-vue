@@ -32,6 +32,7 @@ for f in $(find library include tests tools \
     case "$f" in
         *.in) continue ;;
         tools/reflect_gen_golden*) continue ;;  # machine output, not hand code
+        *.gen.c|*.gen.h) continue ;;             # 机器生成(如字体子集)
         template/*) continue ;;  # 带 @VAR@ 占位符,clang-format 会改坏它
     esac
     if ! "${CLANG_FORMAT:-clang-format}" --dry-run --Werror "$f" > /dev/null 2>&1; then
@@ -48,6 +49,7 @@ fi
 for f in $(find library tests tools -name '*.c' | sort); do
     case "$f" in
         tools/reflect_gen_golden*) continue ;;  # machine output, not hand code
+        *.gen.c|*.gen.h) continue ;;             # 机器生成(如字体子集)
     esac
     out=$("${CLANG_TIDY:-clang-tidy}" $tidy_args "$f" -- \
               -Iinclude -Iinclude/shrewd-basic-internal -Ilibrary/reflect \

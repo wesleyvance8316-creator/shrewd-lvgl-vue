@@ -420,6 +420,68 @@ static void my_event_cb(const lv_obj_class_t *cls, lv_event_t *e) {
 | 销毁页面后崩 | 多半是手动解绑了 —— 绑定随 widget 自清,别碰 |
 | `push` 报 `NAV_STACK_FULL` | 栈深超上限(默认 32)。这是**安全底线**,GUI 是常驻进程没有逃生口 |
 | 不知道"现在在哪"/怀疑泄漏 | `shrewd_lv_view_nav_dump()` 打出每个分支的栈;`shrewd_lv_view_bind_count()` 销毁一批页面后该回到原值 |
+| 中文渲染成**方块** | LVGL 自带的 Montserrat 只有拉丁字形。要自己的字体子集,见下节 |
+| 中文**一个像素都不画**(位置留着,字没了) | 字体是压缩位图(`bitmap_format = 1`)而 LVGL 没开 `LV_USE_FONT_COMPRESSED`。`lv_font_conv` 要加 `--no-compress`,见下节 |
+| 页面内容挤在左上角一小块,右边全空 | **页面根没给尺寸** —— `lv_obj_create` 不设尺寸就拿 LVGL 默认值 `LV_DPI_DEF`(130×130)。页面根要 `lv_obj_set_size(root, lv_pct(100), lv_pct(100))` 占满容器 |
+| 底栏/最后一个控件跑到屏幕外 | flex 竖排的 `pad_row` 没归零 —— **主题会给 obj 样式塞行间距**,几段高度相加就溢出。壳已经归零;自己写的 flex 容器也要显式 `lv_obj_set_style_pad_row(root, 0, 0)` |
+| tab/按钮全挤在一侧 | flex 容器里的子项没拉伸。给它 `lv_obj_set_flex_grow(child, 1)` |
+
+---
+
+### 中文:字体子集
+
+LVGL 自带的 Montserrat 只有拉丁字形,**中文一律是方块**。而中日韩有几万个字,
+整套塞进嵌入式里不现实 —— 做**子集**:只把真正会显示的字生成进一个小字体。
+
+demo 就是这么干的,照抄即可:
+
+```sh
+# 三个工具(缺哪个都得先装)
+! sudo apt install -y python3-fonttools   # 从 .ttc 里抽出 SC 那一面
+! sudo apt install -y fonts-noto-cjk     # 字体本体
+! npm install -g lv_font_conv            # 生成 LVGL 字体
+
+# 生成 examples/demo/src/font/demo_cjk_font.gen.{c,h}
+tools/build-font.sh
+```
+
+字符集是**扫描源码字符串字面量**得到的,所以:
+
+- **改了界面文案就重跑一次** `tools/build-font.sh`,否则新字还是方块;
+- 注释里的字不会进字体(注释本来就不渲染);
+- 转义写法(`"\344\270\255"`)认不出来 —— 源码里直接写 UTF-8。
+
+**两个坑**,踩了都是"静默失败":
+
+1. **`lv_font_conv` 必须加 `--no-compress`** —— 它默认把字形位图压成
+   `COMPRESSED` 格式(`bitmap_format = 1`),那要 LVGL 打开
+   `LV_USE_FONT_COMPRESSED`。本工程的 `lv_conf.h` 没开,于是**文字排得出位置、
+   却一个像素都不画**;`LV_USE_FONT_PLACEHOLDER` 也是 0,连方块都不给。
+   `tools/build-font.sh` 生成完会自己查一遍。
+2. **`.ttc` 认不了** —— Noto CJK 只发 TrueType Collection,签名是 `ttcf`,
+   `lv_font_conv` 直接拒。要用 fontTools 先把简体那一面导成 `.ttf`
+   (脚本里做了)。
+
+生成出来的文件带 **`.gen.` 后缀**(`demo_cjk_font.gen.c/.h`)—— 机器产出不进
+style gate(`.githooks/pre-commit` 与 `tools/check-style.sh` 都跳过
+`*.gen.[ch]`),和 `tools/reflect_gen_golden*` 一个待遇。脚本扫字符集时也会
+跳过它们:**生成物里有 `"一"` 这种引号包字的注释,喂回扫描会让字符集自增**,
+重跑就不幂等了。
+
+字体是**应用**的决定,不进组件库 —— 换个应用可能要别的字、别的字号。接线就是
+按字体重建一遍默认主题,再让自己的主题叠上去:
+
+```c
+(void)lv_theme_default_init(display,
+                            lv_palette_main(LV_PALETTE_BLUE),        /* color_primary */
+                            lv_palette_darken(LV_PALETTE_BLUE, 2),   /* color_secondary */
+                            false,
+                            &demo_cjk_font);
+```
+
+配色别随手填:LVGL 默认主题里**按钮默认态用 `color_primary`、选中态用
+`color_secondary`**(写死的关系)。两者同色系拉开深浅,选中的 tab 才看得出来;
+拿灰色当 `color_secondary` 会让"当前 tab"看着像没选中。
 
 ---
 
@@ -432,6 +494,11 @@ static void my_event_cb(const lv_obj_class_t *cls, lv_event_t *e) {
 cmake -S examples/demo -B examples/demo/build -DCMAKE_PREFIX_PATH=<prefix>
 cmake --build examples/demo/build && ./examples/demo/build/demo
 SDL_VIDEODRIVER=dummy ./examples/demo/build/demo --ticks 120   # 无头跑一截
+
+# 截帧看版面:三页各一张(P6 PPM),不用手点
+./examples/demo/build/demo --ticks 20 --shot home.ppm
+./examples/demo/build/demo --ticks 20 --visit 3   --shot detail.ppm   # 深链进详情
+./examples/demo/build/demo --ticks 20 --branch 1  --shot settings.ppm # 落到设置分支
 ```
 
 **框架不碰 SDL** —— 窗口、像素搬运、事件读取都在 `src/platform/sdl_port.c`。
