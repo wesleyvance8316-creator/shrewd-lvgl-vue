@@ -37,8 +37,9 @@ static void test_create(void) {
     check(SHREWD_LV_VIEW_ERR_OK == demo_card_create(&card, lv_screen_active(), &params, NULL),
           "create");
     check(NULL != card.root, "root is set");
-    check(0 == strcmp("hello", card.title_buf), "params land in state");
-    check(40 == card.level_val, "params land in state (level)");
+    check(0 == strcmp("hello", (const char *)shrewd_basic_reflect_ref_get(&card.title)),
+          "params land in state");
+    check(40 == shrewd_basic_reflect_ref_get_i32(&card.level), "params land in state (level)");
 
     lv_obj_t *label = card_label(&card);
     lv_obj_t *slider = card_slider(&card);
@@ -54,12 +55,17 @@ static void test_state_is_source(void) {
     check(SHREWD_LV_VIEW_ERR_OK == demo_card_create(&card, lv_screen_active(), NULL, NULL),
           "create");
 
-    (void)strncpy(card.title_buf, "changed", sizeof(card.title_buf) - 1);
-    check(SHREWD_BASIC_ERR_OK == shrewd_lv_view_ref_sync(&card.title), "ref_set title");
+    /* `ref_set` 要求宽度**完全一致** —— 字符串得自己补到 ref 的宽度。
+       这是个 API 毛刺(短串要手工 pad),记在摩擦清单里。 */
+    char buf[32];
+    (void)memset(buf, 0, sizeof(buf));
+    (void)memcpy(buf, "changed", 8);
+    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_set(&card.title, buf, sizeof(buf)),
+          "ref_set title");
     check(0 == strcmp("changed", lv_label_get_text(card_label(&card))), "label follows state");
 
-    card.level_val = 90;
-    check(SHREWD_BASIC_ERR_OK == shrewd_lv_view_ref_sync(&card.level), "ref_set level");
+    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_set_i32(&card.level, 90),
+          "ref_set level");
     check(90 == lv_slider_get_value(card_slider(&card)), "slider follows state");
 }
 
@@ -73,7 +79,7 @@ static void test_widget_writes_back(void) {
 
     lv_slider_set_value(card_slider(&card), 12, LV_ANIM_OFF);
     (void)lv_obj_send_event(card_slider(&card), LV_EVENT_VALUE_CHANGED, NULL);
-    check(12 == card.level_val, "slider writes back to state");
+    check(12 == shrewd_basic_reflect_ref_get_i32(&card.level), "slider writes back to state");
 }
 
 /* --- 4. 销毁:绑定级联自清 ------------------------------------------ */
@@ -86,9 +92,12 @@ static void test_dispose_cascades(void) {
     demo_card_dispose(&card);
     check(NULL == card.root, "root cleared");
 
-    /* 绑定已随 widget 自清:再改状态不得触碰已删除的 widget。 */
-    (void)strncpy(card.title_buf, "after-dispose", sizeof(card.title_buf) - 1);
-    check(SHREWD_BASIC_ERR_OK == shrewd_lv_view_ref_sync(&card.title), "ref_set after dispose");
+    /* 绑定已随 widget 自清;`own` 的数据也一起还了 —— 再写必须**安全地失败**,
+       而不是去碰已释放的内存。 */
+    char pad[32];
+    (void)memset(pad, 0, sizeof(pad));
+    check(SHREWD_BASIC_ERR_OK != shrewd_basic_reflect_ref_set(&card.title, pad, sizeof(pad)),
+          "dispose 之后再写要报错,不能崩");
 }
 
 /* --- 5. 槽:父给内容,子决定何时何处调用(§7.5)---------------------- */

@@ -179,9 +179,11 @@ int32_t shrewd_ref_get_i32(const shrewd_basic_reflect_ref_t *ref);
 列表回收那种「widget 树不换、只换数据来源」在数据中心场景里是常态
 (同一行显示不同设备),所以 `rebind` 是 **ref 的一等能力**,不是为列表临时加的补丁。
 
-- lvgl-vue 侧的 `shrewd_lv_view_bind_retarget(obj, old, new)` **保留**,但降级为
-  「按 widget 找绑定改指向」的便捷包装;
-- 底层统一走 `ref_rebind`,它负责重跑订阅。
+- **`ref_rebind` 和 `bind_retarget` 不是一回事,不统一**(落地时纠正了原文):
+  - `ref_rebind(ref, slot, size)` = **同一个 ref 换存储** —— 数据搬了家,订阅不变;
+  - `bind_retarget(obj, old, new)` = **同一个 widget 换 ref** —— widget 树不换,
+    数据来源换了(列表回收那一种)。
+  两者都要触发重跑,但动的东西不同。硬把后者做成前者的包装是错的,两个都留。
 
 ---
 

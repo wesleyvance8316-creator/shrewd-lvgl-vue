@@ -16,21 +16,24 @@ int demo_card_create(demo_card_t *c,
     }
     memset(c, 0, sizeof(*c));
 
-    /* 1. 状态:ref 指向同 struct 里的槽位(§design.md 5)。 */
-    if (SHREWD_BASIC_ERR_OK
-        != shrewd_basic_reflect_ref_bind(&c->title, c->title_buf, sizeof(c->title_buf))) {
+    /* 1. 状态:`own` —— 片段是 UI 本地状态,数据归 ref 持有。 */
+    if (SHREWD_BASIC_ERR_OK != shrewd_basic_reflect_ref_own(&c->title, 32)) {
         return SHREWD_LV_VIEW_ERR_ARG_INVALID;
     }
-    if (SHREWD_BASIC_ERR_OK
-        != shrewd_basic_reflect_ref_bind(&c->level, &c->level_val, sizeof(c->level_val))) {
+    if (SHREWD_BASIC_ERR_OK != shrewd_basic_reflect_ref_own(&c->level, sizeof(int32_t))) {
         return SHREWD_LV_VIEW_ERR_ARG_INVALID;
     }
     if (NULL != params) {
         /* title 可以不给(v-model 用法只传 level_ref),NULL 不许当成字符串读。 */
         if (NULL != params->title) {
-            (void)strncpy(c->title_buf, params->title, sizeof(c->title_buf) - 1);
+            /* `ref_set` 要求宽度**完全一致** —— 短串得自己补到 ref 的宽度。
+               这是个 API 毛刺:字符串该有个零填充的写法,见摩擦清单。 */
+            char buf[32];
+            (void)memset(buf, 0, sizeof(buf));
+            (void)strncpy(buf, params->title, sizeof(buf) - 1);
+            (void)shrewd_basic_reflect_ref_set(&c->title, buf, sizeof(buf));
         }
-        c->level_val = params->level;
+        (void)shrewd_basic_reflect_ref_set_i32(&c->level, params->level);
     }
 
     /* 2. widget 树 —— 尺寸来自设计 token(§7.6),不写死。
@@ -86,5 +89,8 @@ void demo_card_dispose(demo_card_t *c) {
     }
     lv_obj_delete(c->root);
     c->root = NULL;
-    /* 绑定已随 widget 级联自清(§3),这里不要手动 dispose。 */
+    /* 绑定已随 widget 级联自清(§3),这里不要手动解绑;但**数据归 ref 持有**,
+       得在这里还掉。 */
+    shrewd_basic_reflect_ref_dispose(&c->title);
+    shrewd_basic_reflect_ref_dispose(&c->level);
 }

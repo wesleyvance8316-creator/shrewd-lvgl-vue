@@ -45,10 +45,9 @@ typedef struct {
 typedef struct {
     lv_obj_t *root;
     /* 状态:ref 本体 + 各自的槽位 */
+    /* `own`:数据归 ref 自己持有 —— 不用配伴生缓冲,也不用替它管生命周期。 */
     shrewd_basic_reflect_ref_t title;
-    char title_buf[32];
     shrewd_basic_reflect_ref_t level;
-    int32_t level_val;
 } demo_card_t;
 
 /**
