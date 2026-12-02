@@ -1275,13 +1275,20 @@ int shrewd_lv_view_nav_restore(shrewd_lv_view_nav_t *nav, const void *buf, size_
         nav_publish(nav);
         return status;
     }
-    /* 恢复完要**发布一次** —— 别的操作都发,漏了它,壳的标题与 tab 高亮
-       就停在恢复前的值(§15)。 */
-    nav_publish(nav);
     /* 只激活当前栈的栈顶:其余是描述,回退到它们时才建 widget(§6.5)。 */
     shrewd_lv_view_nav_entry_t *top = stack_top(nav_active(nav));
-    return (NULL != top) ? entry_activate(nav, nav_active_host(nav), top, 0)
-                         : SHREWD_LV_VIEW_ERR_OK;
+    int top_status
+        = (NULL != top) ? entry_activate(nav, nav_active_host(nav), top, 0) : SHREWD_LV_VIEW_ERR_OK;
+    /*
+     * 恢复完要**发布一次** —— 别的操作都发,漏了它,壳的标题与 tab 高亮就停在
+     * 恢复前的值(§15)。
+     *
+     * **而且必须在 entry_activate 之后**:发布里带 `nav_focus_sync`,而活动层的
+     * 焦点组是 `entry_activate` 建的 —— 发早了就把 indev 挂到一个空组上,之后
+     * 按键导航一步都走不动(实测:demo 的自检咬出来的)。
+     */
+    nav_publish(nav);
+    return top_status;
 }
 
 /* --- 诊断:把导航状态打出来(design.md §15)------------------------- */

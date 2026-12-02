@@ -24,11 +24,11 @@ jobs:
       # 路径再 list(PREPEND …)。)
       PREFIX: ${{ github.workspace }}/build/prefix
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Cache dependencies
         id: deps-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: build/prefix
           key: deps-${{ runner.os }}-${{ hashFiles('deps/versions.lock', 'config/lv_conf.h') }}
@@ -184,7 +184,7 @@ jobs:
           tools/build-docs.sh
 
       - name: Upload the docs
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: docs
           path: build/docs/html
