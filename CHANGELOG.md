@@ -11,6 +11,35 @@
 
 ## [Unreleased]
 
+### 新增:i18n —— 界面文案的多语言
+
+多语言的本质是**语言也是状态、文案是它的派生**。所以换语言就该跟换页一样:一次
+`ref_set`,所有标签自动跟着变 —— 不手动同步、不遍历 widget。
+
+**表归应用、机制归框架**:
+
+- 表是 `语言 × 文案键` 的二维数组(行主序),应用定义、编译期常量;
+- `shrewd_lv_view_i18n_t` 持有**当前语言**的一个可绑定 ref;
+- `shrewd_lv_view_bind_label_key()` 把标签绑到那个 ref 上;
+- `shrewd_lv_view_i18n_set_language()` / `set_language_by_name()` 换语言;
+- `shrewd_lv_view_i18n_text()` 取一条文案(越界一律给 `""`,**不给空指针**);
+- 壳的 tab 也走它:`shrewd_lv_view_shell_add_tab_key()`。
+
+demo 的设置页加了「切换语言」,一次按键整屏(含 tab 栏)一起翻 —— 截帧可验。
+`tests/test_i18n.c` 六条:查表 / 绑定跟随 / 换语言一次全换 / 按语言名换 /
+越界给空串 / 绑定随 widget 自清。
+
+### 变更(影响消费者):`shrewd_lv_view_target_t` 加了 `ctx_free` 字段
+
+绑定的 `ctx` 之前只能是**静态配置**(值传递);现在允许**为每条绑定单独分配**,
+`ctx_free` 在绑定消亡时一起还掉(§3:绑定随 widget 自清)。i18n 的
+`bind_label_key` 正是第一个用例 —— 「哪张表 + 第几条」两段上下文。
+
+**这是 ABI 变更:结构体变大了。** 用旧头编出来的消费者照旧填它的 target,
+`shrewd_lv_view_bind()` 按新尺寸拷贝就**越界读到垃圾函数指针**,崩溃在
+`binding_free` 里(实测过:调用一个栈地址)。**改公共结构体,所有消费者都要重编。**
+本项目预 1.0,API 自由演进;CI 是从零构建,不受影响。
+
 ### 新增:交叉编译验证(arm64 / arm32 + qemu)
 
 目标是嵌入式 Linux,那就得证明它在 ARM 上**编译得过、跑得对** —— 只在 x86 桌面上

@@ -66,6 +66,11 @@ void shrewd_lv_view_bind_gc(void) {
 /** ref → widget。由 effect 驱动,ref_set 时同步跑(design.md §2)。 */
 static void binding_free(shrewd_lv_view_binding_t *b) {
     shrewd_basic_reflect_effect_dispose(&b->effect);
+    /* `ctx` 是为这条绑定单独分配的,就在这儿一起还掉(§3:绑定随 widget 自清)。 */
+    if (NULL != b->target.ctx_free) {
+        b->target.ctx_free(b->target.ctx);
+        b->target.ctx = NULL;
+    }
     void *scratch = b->scratch;
     void *self = b;
     (void)shrewd_basic_platform_free(&scratch);
@@ -222,6 +227,52 @@ int shrewd_lv_view_bind_label_text(lv_obj_t *obj, shrewd_basic_reflect_ref_t *re
         return SHREWD_LV_VIEW_ERR_ARG_INVALID;
     }
     return shrewd_lv_view_bind(obj, &g_label_text, ref);
+}
+
+/*
+ * i18n:label 显示表里的第几条文案,换语言自动跟。
+ *
+ * 绑的是 `dict->current`(当前语言下标),`ctx` 是「哪张表 + 第几条」——
+ * **两段上下文**,所以要为这条绑定单独分配、并交给 `ctx_free` 一起还掉。
+ */
+typedef struct {
+    shrewd_lv_view_i18n_t *dict;
+    size_t key;
+} label_key_ctx_t;
+
+static void label_key_write(void *obj, const void *value, size_t size, void *ctx) {
+    label_key_ctx_t *c = (label_key_ctx_t *)ctx;
+    if ((NULL == c) || (sizeof(uint32_t) != size)) {
+        return;
+    }
+    uint32_t language = *(const uint32_t *)value;
+    lv_label_set_text((lv_obj_t *)obj, shrewd_lv_view_i18n_text(c->dict, c->key, language));
+}
+
+static void label_key_ctx_free(void *ctx) {
+    void *p = ctx;
+    (void)shrewd_basic_platform_free(&p);
+}
+
+int shrewd_lv_view_bind_label_key(lv_obj_t *label, shrewd_lv_view_i18n_t *d, size_t key) {
+    if ((NULL == label) || (NULL == d) || (d->key_count <= key)
+        || (sizeof(uint32_t) != d->current.size)) {
+        return SHREWD_LV_VIEW_ERR_ARG_INVALID;
+    }
+    label_key_ctx_t *c = NULL;
+    if (SHREWD_BASIC_ERR_OK != shrewd_basic_platform_alloc((void **)&c, sizeof(*c))) {
+        return SHREWD_LV_VIEW_ERR_MEM_NOMEM;
+    }
+    c->dict = d;
+    c->key = key;
+    shrewd_lv_view_target_t target = {
+        .write = label_key_write,
+        .read = NULL,
+        .changed_event = 0,
+        .ctx = c,
+        .ctx_free = label_key_ctx_free,
+    };
+    return shrewd_lv_view_bind(label, &target, &d->current);
 }
 
 static void slider_value_write(void *obj, const void *value, size_t size, void *ctx) {

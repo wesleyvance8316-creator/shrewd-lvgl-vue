@@ -169,3 +169,15 @@ target_link_libraries(shrewd-lv-view-focus
             shrewd-lv-view-warnings)
 
 add_test(NAME shrewd-lv-view.focus COMMAND shrewd-lv-view-focus)
+
+# 界面文案多语言的单测。
+add_executable(shrewd-lv-view-i18n
+        test_i18n.c
+        lvgl_fixture.c)
+
+target_link_libraries(shrewd-lv-view-i18n
+        PRIVATE
+            shrewd-lv-view
+            shrewd-lv-view-warnings)
+
+add_test(NAME shrewd-lv-view.i18n COMMAND shrewd-lv-view-i18n)

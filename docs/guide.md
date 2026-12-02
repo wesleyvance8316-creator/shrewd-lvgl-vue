@@ -429,8 +429,46 @@ static void my_event_cb(const lv_obj_class_t *cls, lv_event_t *e) {
 | 按键焦点**看不见** | 默认主题的焦点描边只挂在 `LV_STATE_FOCUS_KEY`(gridnav 专用),焦点组给的是 `LV_STATE_FOCUSED`。自己补一条描边样式 |
 | 合成按键**一步都不走** | 连着只报「按下」被当成一次长按。一按一放,中间隔一帧 |
 | 交叉编译后 `find_package(lvgl)` 报 **(64bit) not compatible** | 工具链只钉了 C、没钉 CXX。lvgl 是 `LANGUAGES C CXX`,CMake 捞到**宿主的 x86 g++**,`CMAKE_SIZEOF_VOID_P` 变成 8 并烧进包版本文件。**C 和 C++ 都要钉** |
+| 崩在 `binding_free`、调用一个**栈地址** | `shrewd_lv_view_target_t` 变了(加了字段)但消费者没重编:`bind` 按新尺寸拷贝旧结构,越界读到垃圾函数指针。**改公共结构体 = 所有消费者重编** |
+| 换语言**标签没跟** | 文案没走 `bind_label_key`,是 `lv_label_set_text` 写死的。写死的文本不进绑定,状态变了也不动 |
 
 ---
+
+### 界面文案:i18n
+
+多语言的本质是:**语言也是状态,文案是它的派生**。所以换语言就该跟换页一样 ——
+一次状态变更,所有标签自动跟着变,不手动同步。
+
+**表归应用、机制归框架**:表是 `语言 × 文案键` 的二维数组(行主序,编译期常量最
+省心),框架给查表、给「当前语言」这个**可绑定 ref**、给绑定胶水。
+
+```c
+static const char *const g_texts[] = {
+    "设备", "设置", "返回",          // zh
+    "Devices", "Settings", "Back",   // en
+};
+shrewd_lv_view_i18n_init(&dict, g_langs, 2, NULL, KEY_COUNT, g_texts, 0);
+
+shrewd_lv_view_bind_label_key(label, &dict, KEY_TITLE);  /* 换语言自动跟 */
+shrewd_lv_view_i18n_set_language(&dict, 1);              /* 全部标签一起换 */
+```
+
+几个约定:
+
+- **缺某条文案给 `""`,别给 NULL** —— `i18n_text()` 会兜住,但表本身干净些好;
+- 越界(语言 / 键号)一律返回 `""`,**调用方不该看到空指针**;
+- 配置里存**语言名**比存下标稳(插一条语言不会让所有下标错位):
+  `shrewd_lv_view_i18n_set_language_by_name()`;
+- **常驻控件**(壳的 tab)也能走:`shrewd_lv_view_shell_add_tab_key()`。
+- 换语言后**绑定的键序**:焦点组里页面控件在前、常驻控件在后 —— 因为换页时
+  常驻控件会被重新挂进活动组的尾部。
+
+**踩到一个 ABI 陷阱**:绑定的 `shrewd_lv_view_target_t` 加了 `ctx_free` 字段
+(两段上下文要为每条绑定单独分配,就得有人还),**结构体变大 = ABI 变更**。
+用旧头编出来的组件库照旧填它的 target,`bind` 按新尺寸拷贝就**越界读到垃圾函数
+指针**,崩溃在 `binding_free` 里 —— 不报错、不警告,就是调用一个栈上的地址。
+**改公共结构体,所有消费者都要重编**(本项目预 1.0,API 自由演进;但 CI 是从零
+建的,不受影响)。
 
 ### 按键 / 编码器导航(焦点组)
 

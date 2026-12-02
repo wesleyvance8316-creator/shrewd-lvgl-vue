@@ -41,6 +41,40 @@ static void page_stack(lv_obj_t *root) {
     lv_obj_set_flex_align(root, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
 }
 
+/* --- 界面文案:表归应用,机制归框架(§i18n)-------------------------- */
+
+static const char *const g_languages[] = {"zh", "en"};
+
+/** 行是语言、列是文案键(行主序)。**列顺序要和 `demo_text_key` 一致。** */
+static const char *const g_texts[] = {
+    /* zh */ "设备",
+    "设置",
+    "音量",
+    "返回",
+    "回到设备",
+    "切换语言",
+    "改动未保存 —— 再按一次返回",
+    /* en */ "Devices",
+    "Settings",
+    "Volume",
+    "Back",
+    "To devices",
+    "Language",
+    "Unsaved changes - press back again",
+};
+
+shrewd_lv_view_i18n_t demo_i18n;
+
+int demo_text_init(void) {
+    return shrewd_lv_view_i18n_init(&demo_i18n,
+                                    g_languages,
+                                    sizeof(g_languages) / sizeof(g_languages[0]),
+                                    NULL,
+                                    DEMO_TEXT_COUNT,
+                                    g_texts,
+                                    DEMO_LANG_ZH);
+}
+
 /* ============================ 设备列表 ============================ */
 
 typedef struct {
@@ -200,8 +234,10 @@ static int detail_create(shrewd_lv_view_page_t *base, lv_obj_t *container, const
     (void)shrewd_lv_view_bind_slider_value(slider, &p->level);
     lv_group_add_obj(p->base.focus, slider); /* 按键可调(左右键) */
 
+    /* 提示走 i18n,平时**藏着** —— 出现与否是状态,文案跟语言走。 */
     p->hint = lv_label_create(p->base.root);
-    lv_label_set_text(p->hint, "");
+    (void)shrewd_lv_view_bind_label_key(p->hint, &demo_i18n, DEMO_TEXT_HINT_UNSAVED);
+    lv_obj_set_hidden(p->hint, true);
     lv_obj_set_width(p->hint, lv_pct(100));
 
     /* 水位计吃掉剩余高度,所以后面的 slider / 提示 / 按钮自然落到下半页 ——
@@ -210,7 +246,7 @@ static int detail_create(shrewd_lv_view_page_t *base, lv_obj_t *container, const
     lv_obj_set_width(back, lv_pct(100));
     lv_group_add_obj(p->base.focus, back); /* 按 Enter 触发 */
     lv_obj_t *back_label = lv_label_create(back);
-    lv_label_set_text(back_label, "返回");
+    (void)shrewd_lv_view_bind_label_key(back_label, &demo_i18n, DEMO_TEXT_BACK);
     lv_obj_center(back_label);
     lv_obj_add_event_cb(back, detail_back, LV_EVENT_CLICKED, p);
     return SHREWD_LV_VIEW_ERR_OK;
@@ -220,6 +256,9 @@ static int detail_enter(shrewd_lv_view_page_t *base) {
     demo_detail_page_t *p = (demo_detail_page_t *)base;
     p->level_at_open = p->level_val;
     p->dirty = 0;
+    if (NULL != p->hint) {
+        lv_obj_set_hidden(p->hint, true); /* 进来时提示收回去 */
+    }
     return SHREWD_LV_VIEW_ERR_OK;
 }
 
@@ -244,6 +283,15 @@ static const shrewd_lv_view_page_desc_t g_detail_desc = {
 
 /* ============================ 设置 ============================ */
 
+/** 换语言:只改 `demo_i18n` 的当前语言下标,标签自己跟。 */
+static void settings_toggle_language(lv_event_t *e) {
+    (void)e;
+    uint32_t next
+        = (DEMO_LANG_ZH == shrewd_lv_view_i18n_language(&demo_i18n)) ? DEMO_LANG_EN : DEMO_LANG_ZH;
+    (void)shrewd_lv_view_i18n_set_language(&demo_i18n, next);
+    printf("[i18n] language -> %s\n", (DEMO_LANG_EN == next) ? "en" : "zh");
+}
+
 static void settings_home(lv_event_t *e) {
     demo_settings_page_t *p = (demo_settings_page_t *)lv_event_get_user_data(e);
     if ((NULL != p) && (NULL != p->nav)) {
@@ -261,7 +309,7 @@ static int settings_create(shrewd_lv_view_page_t *base, lv_obj_t *container, con
     page_stack(p->base.root);
 
     lv_obj_t *label = lv_label_create(p->base.root);
-    lv_label_set_text(label, "音量");
+    (void)shrewd_lv_view_bind_label_key(label, &demo_i18n, DEMO_TEXT_VOLUME);
     lv_obj_set_width(label, lv_pct(100));
 
     lv_obj_t *slider = lv_slider_create(p->base.root);
@@ -276,13 +324,32 @@ static int settings_create(shrewd_lv_view_page_t *base, lv_obj_t *container, con
     (void)panel_summary_create(&p->summary, p->base.root, "volume", &p->volume, NULL, NULL);
     lv_obj_set_flex_grow(p->summary.root, 1);
 
-    lv_obj_t *btn = lv_button_create(p->base.root);
-    lv_obj_set_width(btn, lv_pct(100));
+    /* 两个动作**并排**:上下摞会让页面挤到把水位计压没(版面高度是固定的)。 */
+    lv_obj_t *actions = lv_obj_create(p->base.root);
+    lv_obj_set_size(actions, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_style_pad_all(actions, 0, 0);
+    lv_obj_set_style_border_width(actions, 0, 0);
+    lv_obj_set_style_radius(actions, 0, 0);
+    lv_obj_set_style_pad_column(actions, demo_tokens.pad_small, 0);
+    lv_obj_set_flex_flow(actions, LV_FLEX_FLOW_ROW);
+    lv_obj_set_scrollable(actions, false);
+
+    lv_obj_t *btn = lv_button_create(actions);
+    lv_obj_set_flex_grow(btn, 1);
     lv_group_add_obj(p->base.focus, btn);
     lv_obj_t *btn_label = lv_label_create(btn);
-    lv_label_set_text(btn_label, "回到设备");
+    (void)shrewd_lv_view_bind_label_key(btn_label, &demo_i18n, DEMO_TEXT_GO_DEVICES);
     lv_obj_center(btn_label);
     lv_obj_add_event_cb(btn, settings_home, LV_EVENT_CLICKED, p);
+
+    /* 切语言:一次 ref_set,全应用的标签一起换 —— 这就是 i18n 的用法。 */
+    lv_obj_t *lang = lv_button_create(actions);
+    lv_obj_set_flex_grow(lang, 1);
+    lv_group_add_obj(p->base.focus, lang);
+    lv_obj_t *lang_label = lv_label_create(lang);
+    (void)shrewd_lv_view_bind_label_key(lang_label, &demo_i18n, DEMO_TEXT_LANGUAGE);
+    lv_obj_center(lang_label);
+    lv_obj_add_event_cb(lang, settings_toggle_language, LV_EVENT_CLICKED, p);
     return SHREWD_LV_VIEW_ERR_OK;
 }
 

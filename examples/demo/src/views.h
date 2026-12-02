@@ -50,4 +50,27 @@ void demo_settings_init(demo_settings_page_t *p, shrewd_lv_view_nav_t *nav);
 /** 守卫要看的:当前详情页是不是没保存(design.md §8.5)。 */
 int demo_detail_is_dirty(const demo_detail_page_t *p);
 
+/* --- 界面文案:i18n ------------------------------------------------- */
+
+/** 文案键。**顺序必须和 `g_texts` 表的列一致。** */
+typedef enum demo_text_key {
+    DEMO_TEXT_TAB_DEVICES = 0,
+    DEMO_TEXT_TAB_SETTINGS,
+    DEMO_TEXT_VOLUME,
+    DEMO_TEXT_BACK,
+    DEMO_TEXT_GO_DEVICES,
+    DEMO_TEXT_LANGUAGE,
+    DEMO_TEXT_HINT_UNSAVED,
+    DEMO_TEXT_COUNT
+} demo_text_key_t;
+
+/** 语言下标。 */
+enum demo_language { DEMO_LANG_ZH = 0, DEMO_LANG_EN = 1 };
+
+/** 全应用一份文案表(§界面文案:表归应用、机制归框架)。 */
+extern shrewd_lv_view_i18n_t demo_i18n;
+
+/** 装上文案表。 */
+int demo_text_init(void);
+
 #endif /* DEMO_VIEWS_H */

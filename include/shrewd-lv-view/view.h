@@ -76,6 +76,9 @@ struct shrewd_lv_view_app; /* 前置声明:否则下面参数表里的 struct �
 typedef struct shrewd_lv_view_bridge shrewd_lv_view_bridge_t; /* 前置:app 要持有它 */
 
 /** A component library's registration entry (docs/design.md §7.7). */
+/* 前置:壳的 `add_tab_key` 要用它,而表在后面才定义。 */
+typedef struct shrewd_lv_view_i18n shrewd_lv_view_i18n_t;
+
 typedef struct shrewd_lv_view_plugin {
     const char *name;
     int (*init)(void *ctx, struct shrewd_lv_view_app *app);
@@ -429,6 +432,14 @@ int shrewd_lv_view_shell_create(shrewd_lv_view_shell_t *shell,
  */
 int shrewd_lv_view_shell_add_tab(shrewd_lv_view_shell_t *shell, const char *label);
 
+/**
+ * 同上,但 tab 的文案走 i18n(§界面文案)—— **换语言自动跟**,不用手动改。
+ * tab 不归任何页面,所以这里跟 `focus_share` 一样是「常驻」那一档。
+ */
+int shrewd_lv_view_shell_add_tab_key(shrewd_lv_view_shell_t *shell,
+                                     shrewd_lv_view_i18n_t *i18n,
+                                     size_t key);
+
 /*
  * ==========================================================================
  * 绑定:把 ref 接到 widget 上
@@ -455,6 +466,13 @@ typedef struct shrewd_lv_view_target {
     /** 写回触发的 LVGL 事件码(read 为 NULL 时忽略)。 */
     uint32_t changed_event;
     void *ctx;
+    /**
+     * 释放 @p ctx(可选)。
+     *
+     * 只有当 **`ctx` 是为这条绑定单独分配** 的时候才填:绑定随 widget 自清(§3),
+     * `ctx` 就在那时一起还掉,调用方不用手动管。静态表 / 值传递填 NULL。
+     */
+    void (*ctx_free)(void *ctx);
 } shrewd_lv_view_target_t;
 
 /**
@@ -563,6 +581,80 @@ void shrewd_lv_view_emits_dump(const shrewd_lv_view_emits_t *emits,
  * **重叠拷贝是 UB**(§15)。这里走一个临时副本,哪儿都安全。
  */
 int shrewd_lv_view_ref_sync(shrewd_basic_reflect_ref_t *ref);
+
+/*
+ * ==========================================================================
+ * 界面文案:i18n
+ * ==========================================================================
+ *
+ * 多语言的本质是:**语言也是状态,文案是它的派生**。所以换语言就该跟换页一样,
+ * 所有标签自动跟着变 —— 不手动同步。
+ *
+ * 框架只给**机制**,表归应用:表是 `语言 × 文案键` 的二维数组(编译期常量最
+ * 省心),`shrewd_lv_view_i18n_t` 持有当前语言的一个**可绑定 ref**,
+ * `shrewd_lv_view_bind_label_key()` 把标签绑到那个 ref 上。
+ *
+ * ```c
+ * static const char *const g_texts[] = {
+ *     "设备", "设置", "返回",          // zh
+ *     "Devices", "Settings", "Back",   // en
+ * };
+ * shrewd_lv_view_i18n_init(&dict, g_langs, 2, g_keys, 3, g_texts, 0);
+ * shrewd_lv_view_bind_label_key(label, &dict, 0);   // 换语言自动跟
+ * shrewd_lv_view_i18n_set_language(&dict, 1);       // 全部标签一起换
+ * ```
+ */
+
+/** 一张文案表:行是语言、列是文案键,行主序 `table[language * key_count + key]`。 */
+struct shrewd_lv_view_i18n {
+    const char *const *languages; /**< 语言名(诊断用),可为 NULL */
+    size_t language_count;
+    const char *const *keys; /**< 文案键名(诊断用),可为 NULL */
+    size_t key_count;
+    /** 文案本体。缺某条就给 `""`,**不要给 NULL** —— 标签会直接拿到空指针。 */
+    const char *const *table;
+
+    /**
+     * **当前语言下标** —— 可绑定状态,和 `nav->current_name` 同一档:
+     * 框架在换语言时更新它,绑过的标签自动跟。
+     */
+    shrewd_basic_reflect_ref_t current;
+    uint32_t current_val;
+};
+
+/** 装一张文案表。@p language 必须 < @p language_count。 */
+int shrewd_lv_view_i18n_init(shrewd_lv_view_i18n_t *d,
+                             const char *const *languages,
+                             size_t language_count,
+                             const char *const *keys,
+                             size_t key_count,
+                             const char *const *table,
+                             uint32_t language);
+
+/** 换语言:改 ref,所有绑过的标签自动刷新。 */
+int shrewd_lv_view_i18n_set_language(shrewd_lv_view_i18n_t *d, uint32_t language);
+
+/**
+ * 按**语言名**换(配置里存名字比存下标稳,插一条语言不会让所有下标错位)。
+ * 找不到返回 `SHREWD_LV_VIEW_ERR_NOT_FOUND`。
+ */
+int shrewd_lv_view_i18n_set_language_by_name(shrewd_lv_view_i18n_t *d, const char *name);
+
+/**
+ * 取一条文案。@p language 给 `UINT32_MAX` 表示"当前语言"。
+ * 越界一律返回 `""` —— **调用方不该看到空指针**。
+ */
+const char *shrewd_lv_view_i18n_text(const shrewd_lv_view_i18n_t *d, size_t key, uint32_t language);
+
+/** 当前语言下标。 */
+uint32_t shrewd_lv_view_i18n_language(const shrewd_lv_view_i18n_t *d);
+
+/**
+ * label 显示第 @p key 条文案,**换语言自动跟**。单向。
+ *
+ * 文案是 `const char *`,生命周期归表(表放静态区最省心,别放栈上)。
+ */
+int shrewd_lv_view_bind_label_key(lv_obj_t *label, shrewd_lv_view_i18n_t *d, size_t key);
 
 /*
  * ==========================================================================

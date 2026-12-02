@@ -17,6 +17,8 @@
  *   --branch N    落到某个分支(0=设备 / 1=设置),截帧/诊断用
  *   --shot FILE   退出前截一帧(P6 PPM),看版面用
  *   --keys N      无头合成 N 次「下一个控件」,截帧上看得见焦点框走到了哪
+ *   --lang NAME   起手就换语言(zh / en)—— 截两种语言的帧用
+ *   --enter N     走完 --keys 之后再合成 N 次「确认」—— 验焦点上的那个能按动
  *
  * 框架不持有主循环(design.md §9.2)—— 也不持有窗口,显示/输入接入在
  * `platform/sdl_port.c`,那正是接自己板子时要写的那层。
@@ -56,8 +58,9 @@ static shrewd_lv_view_guard_result_t demo_guard(void *ctx, shrewd_lv_view_nav_re
     }
     /* 消费掉这一次,并把"已看过提示"记成新的基准 —— 下次就放行。 */
     d->level_at_open = d->level_val;
+    /* 提示的文案绑着 i18n,这里只负责**露出来** —— 文案跟语言走。 */
     if (NULL != d->hint) {
-        lv_label_set_text(d->hint, "改动未保存 —— 再按一次返回");
+        lv_obj_set_hidden(d->hint, false);
     }
     printf("[guard] 吃掉请求:改动未保存,再按一次返回\n");
     return SHREWD_LV_VIEW_GUARD_CONSUME;
@@ -70,6 +73,8 @@ int main(int argc, char **argv) {
     long branch = -1;
     long keys = 0;
     const char *shot = NULL;
+    const char *lang = NULL;
+    long enter = 0;
     for (int i = 1; i < argc; ++i) {
         if ((0 == strcmp(argv[i], "--ticks")) && (i + 1 < argc)) {
             ticks = strtol(argv[++i], NULL, 10);
@@ -83,6 +88,10 @@ int main(int argc, char **argv) {
             shot = argv[++i]; /* 截一帧出来看(P6 PPM) */
         } else if ((0 == strcmp(argv[i], "--keys")) && (i + 1 < argc)) {
             keys = strtol(argv[++i], NULL, 10); /* 合成 N 次按键 */
+        } else if ((0 == strcmp(argv[i], "--lang")) && (i + 1 < argc)) {
+            lang = argv[++i]; /* 起手就换语言 */
+        } else if ((0 == strcmp(argv[i], "--enter")) && (i + 1 < argc)) {
+            enter = strtol(argv[++i], NULL, 10); /* 合成 N 次确认 */
         }
     }
 
@@ -115,13 +124,26 @@ int main(int argc, char **argv) {
                                 false,
                                 &demo_cjk_font);
 
+    /* 文案表要**先装** —— 后面的 tab / 页面标签都往它上面绑。 */
+    if (SHREWD_LV_VIEW_ERR_OK != demo_text_init()) {
+        printf("demo: FAILED demo_text_init\n");
+        return 1;
+    }
+    if ((NULL != lang)
+        && (SHREWD_LV_VIEW_ERR_OK != shrewd_lv_view_i18n_set_language_by_name(&demo_i18n, lang))) {
+        printf("demo: FAILED language %s\n", lang);
+        return 1;
+    }
+
     /* 组件库的主题:控件走 LVGL 主题,片段用同一份 token(§7.6)。 */
     if (SHREWD_LV_VIEW_ERR_OK != demo_theme_init(port.display, NULL)) {
+        printf("demo: FAILED demo_theme_init\n");
         return 1;
     }
 
     shrewd_lv_view_app_t app;
     if (SHREWD_LV_VIEW_ERR_OK != shrewd_lv_view_app_init(&app, port.display)) {
+        printf("demo: FAILED app_init\n");
         return 1;
     }
 
@@ -129,10 +151,15 @@ int main(int argc, char **argv) {
     static shrewd_lv_view_shell_t shell;
     if (SHREWD_LV_VIEW_ERR_OK
         != shrewd_lv_view_shell_create(&shell, port.display, &app.nav, 32, 32)) {
+        printf("demo: FAILED shell_create\n");
         return 1;
     }
-    if ((SHREWD_LV_VIEW_ERR_OK != shrewd_lv_view_shell_add_tab(&shell, "设备"))
-        || (SHREWD_LV_VIEW_ERR_OK != shrewd_lv_view_shell_add_tab(&shell, "设置"))) {
+    /* tab 文案走 i18n:换语言自动跟,不用手动改。 */
+    if ((SHREWD_LV_VIEW_ERR_OK
+         != shrewd_lv_view_shell_add_tab_key(&shell, &demo_i18n, DEMO_TEXT_TAB_DEVICES))
+        || (SHREWD_LV_VIEW_ERR_OK
+            != shrewd_lv_view_shell_add_tab_key(&shell, &demo_i18n, DEMO_TEXT_TAB_SETTINGS))) {
+        printf("demo: FAILED shell_add_tab_key\n");
         return 1;
     }
 
@@ -249,6 +276,9 @@ int main(int argc, char **argv) {
         if (0 < keys) {
             sdl_port_tap(&port, LV_KEY_NEXT); /* 下一个控件 */
             keys -= 1;
+        } else if (0 < enter) {
+            sdl_port_tap(&port, LV_KEY_ENTER); /* 按一下焦点上的那个 */
+            enter -= 1;
         }
         sdl_port_poll(&port);
         (void)shrewd_lv_view_app_step(&app);
