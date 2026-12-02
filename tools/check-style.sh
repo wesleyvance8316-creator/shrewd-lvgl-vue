@@ -62,6 +62,13 @@ for f in $(find library tests tools -name '*.c' | sort); do
     fi
 done
 
+echo "== doxygen"
+# 公开接口必须带 doxygen —— 参数、返回、所有权语义都在那里面写。
+# 缺就红:这条不靠自觉(以前只查格式和括号,注释一直没人管)。
+if ! python3 tools/check-doxygen.py; then
+    fail=1
+fi
+
 echo "== condition parens"
 if ! python3 "$here/check-condition-parens.py"; then
     fail=1

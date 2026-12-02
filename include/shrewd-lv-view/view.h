@@ -149,6 +149,12 @@ typedef struct shrewd_lv_view_nav_request {
     shrewd_lv_view_page_t *redirect; /**< 守卫填它即改道 */
 } shrewd_lv_view_nav_request_t;
 
+/**
+ * 守卫:导航请求被发出时先问它。
+ * @param ctx   注册时给的上下文。
+ * @param req   这次请求;填 `req->redirect` 即改道。
+ * @return ALLOW 放行 / CANCEL 取消 / REDIRECT 改道 / CONSUME 吃掉这一次。
+ */
 typedef shrewd_lv_view_guard_result_t (*shrewd_lv_view_guard_fn)(void *ctx,
                                                                  shrewd_lv_view_nav_request_t *req);
 
@@ -292,6 +298,9 @@ void shrewd_lv_view_nav_set_transition(shrewd_lv_view_nav_t *nav,
                                        shrewd_lv_view_transition_t kind,
                                        uint16_t duration_ms);
 
+/**
+ * 装守卫:@p guard 为 NULL 即卸掉。每次导航请求都会先问它一次。
+ */
 void shrewd_lv_view_nav_set_guard(shrewd_lv_view_nav_t *nav,
                                   shrewd_lv_view_guard_fn guard,
                                   void *ctx);
@@ -920,7 +929,10 @@ struct shrewd_lv_view_bridge {
     void *state;
 };
 
+/** 建桥:数据线程只 `post`,UI 线程在 `app_step` 里 drain。 */
 int shrewd_lv_view_bridge_init(shrewd_lv_view_bridge_t *b);
+
+/** 拆桥。所有在途的投递一起还掉。 */
 void shrewd_lv_view_bridge_dispose(shrewd_lv_view_bridge_t *b);
 
 /**
