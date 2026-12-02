@@ -93,6 +93,12 @@ run_one() {
         rm -rf "$root/build-$arch"
     fi
 
+    # 源码可能还没拉(只缓存 build/prefix 的场合,比如 CI)—— 先补上。
+    if [ ! -f "$root/deps/shrewd-basic/CMakeLists.txt" ]; then
+        echo "== $arch: fetch-deps"
+        sh "$root/tools/fetch-deps.sh"
+    fi
+
     # 依赖也得是 ARM 的:lvgl / shrewd-basic 各建各的,装进这个架构自己的前缀。
     echo "== $arch: dependencies"
     sh "$root/tools/build-deps.sh" \
