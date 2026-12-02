@@ -605,6 +605,9 @@ SDL_VIDEODRIVER=dummy ./examples/demo/build/demo --ticks 120   # 无头跑一截
 
 # 过渡动画:slide(默认)/ fade / none
 ./examples/demo/build/demo --transition none
+
+# 数据序列的种子:同一个 seed 就是同一串(截帧/CI 要复现就靠它)
+./examples/demo/build/demo --seed 7
 ```
 
 **框架不碰 SDL** —— 窗口、像素搬运、事件读取都在 `src/platform/sdl_port.c`。

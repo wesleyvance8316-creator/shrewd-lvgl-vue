@@ -20,6 +20,7 @@
  *   --lang NAME   起手就换语言(zh / en)—— 截两种语言的帧用
  *   --enter N     走完 --keys 之后再合成 N 次「确认」—— 验焦点上的那个能按动
  *   --transition K 过渡动画:slide(默认)/ fade / none
+ *   --seed N      数据序列的种子:同一个 N 就是同一串(截帧/CI 要复现就靠它)
  *
  * 框架不持有主循环(design.md §9.2)—— 也不持有窗口,显示/输入接入在
  * `platform/sdl_port.c`,那正是接自己板子时要写的那层。
@@ -76,6 +77,7 @@ int main(int argc, char **argv) {
     const char *shot = NULL;
     const char *lang = NULL;
     const char *transition = NULL;
+    long seed = 0;
     long enter = 0;
     for (int i = 1; i < argc; ++i) {
         if ((0 == strcmp(argv[i], "--ticks")) && (i + 1 < argc)) {
@@ -96,6 +98,8 @@ int main(int argc, char **argv) {
             enter = strtol(argv[++i], NULL, 10); /* 合成 N 次确认 */
         } else if ((0 == strcmp(argv[i], "--transition")) && (i + 1 < argc)) {
             transition = argv[++i]; /* slide / fade / none */
+        } else if ((0 == strcmp(argv[i], "--seed")) && (i + 1 < argc)) {
+            seed = strtol(argv[++i], NULL, 10); /* 数据序列的种子 */
         }
     }
 
@@ -206,7 +210,7 @@ int main(int argc, char **argv) {
         return 1;
     }
     shrewd_lv_view_app_set_bridge(&app, &bridge);
-    (void)demo_feed_start(&bridge);
+    (void)demo_feed_start(&bridge, (uint32_t)seed);
 
     /*
      * **恢复要按 name 找回实例**,所以先把所有可恢复的页面登记一遍
