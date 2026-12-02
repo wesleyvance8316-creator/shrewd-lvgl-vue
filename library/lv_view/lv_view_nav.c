@@ -547,9 +547,9 @@ int shrewd_lv_view_nav_init(shrewd_lv_view_nav_t *nav,
     nav->branch_count = 1;
     nav->current = 0;
     /* 可绑定的导航状态(§6.4):壳的 UI 是它们的绑定。 */
-    (void)shrewd_basic_reflect_ref_init(
+    (void)shrewd_basic_reflect_ref_bind(
         &nav->current_name, nav->current_name_buf, sizeof(nav->current_name_buf));
-    (void)shrewd_basic_reflect_ref_init(
+    (void)shrewd_basic_reflect_ref_bind(
         &nav->current_branch, &nav->current_branch_val, sizeof(nav->current_branch_val));
     return SHREWD_LV_VIEW_ERR_OK;
 }

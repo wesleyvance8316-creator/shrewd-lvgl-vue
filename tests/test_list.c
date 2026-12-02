@@ -101,7 +101,7 @@ static void test_add_remove_reuse(void) {
     shrewd_lv_view_list_t slot;
     memset(&slot, 0, sizeof(slot));
     shrewd_basic_reflect_ref_t ref;
-    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_init(&ref, &slot, sizeof(slot)),
+    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_bind(&ref, &slot, sizeof(slot)),
           "ref_init");
     reset_counters();
     check(SHREWD_LV_VIEW_ERR_OK == shrewd_lv_view_bind_list(container, &ref, &g_desc, NULL),
@@ -130,7 +130,7 @@ static void test_reorder(void) {
     shrewd_lv_view_list_t slot;
     memset(&slot, 0, sizeof(slot));
     shrewd_basic_reflect_ref_t ref;
-    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_init(&ref, &slot, sizeof(slot)),
+    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_bind(&ref, &slot, sizeof(slot)),
           "ref_init");
     check(SHREWD_LV_VIEW_ERR_OK == shrewd_lv_view_bind_list(container, &ref, &g_desc, NULL),
           "bind_list");
@@ -157,7 +157,7 @@ static void test_conditional(void) {
     shrewd_lv_view_list_t slot;
     memset(&slot, 0, sizeof(slot));
     shrewd_basic_reflect_ref_t ref;
-    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_init(&ref, &slot, sizeof(slot)),
+    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_bind(&ref, &slot, sizeof(slot)),
           "ref_init");
     check(SHREWD_LV_VIEW_ERR_OK == shrewd_lv_view_bind_list(container, &ref, &g_desc, NULL),
           "bind_list");
@@ -218,7 +218,7 @@ static void test_instance_owned(void) {
     shrewd_lv_view_list_t slot;
     memset(&slot, 0, sizeof(slot));
     shrewd_basic_reflect_ref_t ref;
-    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_init(&ref, &slot, sizeof(slot)),
+    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_bind(&ref, &slot, sizeof(slot)),
           "ref_init");
     check(SHREWD_LV_VIEW_ERR_OK == shrewd_lv_view_bind_list(container, &ref, &inst_desc, NULL),
           "bind_list");
@@ -243,7 +243,7 @@ static void test_container_delete(void) {
     shrewd_lv_view_list_t slot;
     memset(&slot, 0, sizeof(slot));
     shrewd_basic_reflect_ref_t ref;
-    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_init(&ref, &slot, sizeof(slot)),
+    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_bind(&ref, &slot, sizeof(slot)),
           "ref_init");
     check(SHREWD_LV_VIEW_ERR_OK == shrewd_lv_view_bind_list(container, &ref, &g_desc, NULL),
           "bind_list");
@@ -305,7 +305,7 @@ static void test_virtualization(void) {
     shrewd_lv_view_list_t slot;
     memset(&slot, 0, sizeof(slot));
     shrewd_basic_reflect_ref_t ref;
-    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_init(&ref, &slot, sizeof(slot)),
+    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_bind(&ref, &slot, sizeof(slot)),
           "ref_init");
 
     big_set(100);
@@ -349,7 +349,7 @@ static void test_recycle_reuses_widgets(void) {
     shrewd_lv_view_list_t slot;
     memset(&slot, 0, sizeof(slot));
     shrewd_basic_reflect_ref_t ref;
-    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_init(&ref, &slot, sizeof(slot)),
+    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_bind(&ref, &slot, sizeof(slot)),
           "ref_init");
     reset_counters();
     shrewd_lv_view_list_desc_t desc = g_desc_recycle;
@@ -381,9 +381,9 @@ static void test_bind_retarget(void) {
     int32_t b_val = 2;
     shrewd_basic_reflect_ref_t a_ref;
     shrewd_basic_reflect_ref_t b_ref;
-    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_init(&a_ref, &a_val, sizeof(a_val)),
+    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_bind(&a_ref, &a_val, sizeof(a_val)),
           "ref_init a");
-    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_init(&b_ref, &b_val, sizeof(b_val)),
+    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_bind(&b_ref, &b_val, sizeof(b_val)),
           "ref_init b");
 
     lv_obj_t *label = lv_label_create(lv_screen_active());

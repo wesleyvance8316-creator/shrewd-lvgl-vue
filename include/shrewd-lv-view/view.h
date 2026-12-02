@@ -22,7 +22,7 @@
 #include "shrewd-basic/reflect/reflect.h"
 
 /** Library version string (SemVer; 0.x = API free to change). */
-#define SHREWD_LV_VIEW_VERSION_STRING "0.1.0"
+#define SHREWD_LV_VIEW_VERSION_STRING "0.2.0"
 
 /** Return the library version string. */
 const char *shrewd_lv_view_version(void);
@@ -530,7 +530,7 @@ typedef struct shrewd_lv_view_target {
 
 /** 把 @p obj 的 `name_ref` 指到它自己的 `name` 槽位。 */
 #define SHREWD_LV_VIEW_REF_INIT(obj, name)                                                         \
-    shrewd_basic_reflect_ref_init(&(obj)->name##_ref, &(obj)->name, sizeof((obj)->name))
+    shrewd_basic_reflect_ref_bind(&(obj)->name##_ref, &(obj)->name, sizeof((obj)->name))
 
 /**
  * 建一条绑定。底层机制单点:applying 抑制、LV_EVENT_DELETE 清理都在这里。

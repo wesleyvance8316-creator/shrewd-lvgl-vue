@@ -4,7 +4,7 @@
 #   cmake -S . -B build && cmake --build build && ctest --test-dir build
 cmake_minimum_required(VERSION 3.20)
 project(shrewd-lv-view
-        VERSION 0.1.0
+        VERSION 0.2.0
         DESCRIPTION "Vue-style reactive architecture for LVGL in pure C"
         LANGUAGES C)
 

@@ -60,6 +60,6 @@ void @APP_PREFIX@_home_init(@APP_PREFIX@_home_t *p) {
     memset(p, 0, sizeof(*p));
     p->base.desc = &@APP_PREFIX@_home_desc;
     /* 状态:ref 指向同 struct 里的槽位。 */
-    (void)shrewd_basic_reflect_ref_init(&p->title, p->title_buf, sizeof(p->title_buf));
+    (void)shrewd_basic_reflect_ref_bind(&p->title, p->title_buf, sizeof(p->title_buf));
     (void)snprintf(p->title_buf, sizeof(p->title_buf), "%s", "@APP_NAME@");
 }

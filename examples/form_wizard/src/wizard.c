@@ -25,12 +25,14 @@ int form_wizard_draft_init(form_wizard_draft_t *d) {
         return SHREWD_LV_VIEW_ERR_ARG_INVALID;
     }
     memset(d, 0, sizeof(*d));
-    (void)snprintf(d->ssid, sizeof(d->ssid), "%s", "sensor-net");
     d->channel = 6;
     d->interval = 10;
     d->threshold = 80;
-    /* ref 指到同 struct 里的槽位(§5)—— 一行一对。 */
-    (void)shrewd_basic_reflect_ref_init(&d->ssid_ref, d->ssid, sizeof(d->ssid));
+    /* `own`:SSID 是 UI 本地状态(页面销毁就没了),数据归 ref 持有。 */
+    (void)shrewd_basic_reflect_ref_own(&d->ssid, 32);
+    (void)shrewd_basic_reflect_ref_set(&d->ssid, "sensor-net", 11);
+
+    /* 标量:`bind` 到同 struct 里的槽位 —— 一行一对。 */
     (void)SHREWD_LV_VIEW_REF_INIT(d, channel);
     (void)SHREWD_LV_VIEW_REF_INIT(d, secure);
     (void)SHREWD_LV_VIEW_REF_INIT(d, interval);
@@ -42,7 +44,9 @@ int form_wizard_validate_step1(const form_wizard_draft_t *d, char *err, size_t e
     if ((NULL == d) || (NULL == err)) {
         return 0;
     }
-    if (0 == d->ssid[0]) {
+    if (0
+        == ((const char *)shrewd_basic_reflect_ref_get(
+            (shrewd_basic_reflect_ref_t *)&d->ssid))[0]) {
         (void)snprintf(err, err_size, "SSID 不能为空");
         return 0;
     }
@@ -69,7 +73,7 @@ void form_wizard_step_init(form_wizard_step_t *p,
     memset(p, 0, sizeof(*p));
     p->base.desc = desc;
     p->draft = draft;
-    (void)shrewd_basic_reflect_ref_init(&p->err, p->err_buf, sizeof(p->err_buf));
+    (void)shrewd_basic_reflect_ref_bind(&p->err, p->err_buf, sizeof(p->err_buf));
 }
 
 /* --- 版面:全部随容器推导,不写死像素 --------------------------------- */
@@ -156,8 +160,8 @@ static int step1_create(shrewd_lv_view_page_t *base, lv_obj_t *container, const 
     lv_obj_t *ta = lv_textarea_create(r);
     lv_obj_set_width(ta, lv_pct(100));
     lv_textarea_set_one_line(ta, true);
-    lv_textarea_set_max_length(ta, (int)sizeof(p->draft->ssid) - 1);
-    (void)shrewd_lv_view_bind_textarea_text(ta, &p->draft->ssid_ref);
+    lv_textarea_set_max_length(ta, 31);
+    (void)shrewd_lv_view_bind_textarea_text(ta, &p->draft->ssid);
 
     r = row(p->base.root, "通道");
     lv_obj_t *ch = lv_slider_create(r);
@@ -235,7 +239,7 @@ static void step3_commit(lv_event_t *e) {
     if (NULL != p) {
         (void)shrewd_lv_view_nav_pop(p->nav); /* 关掉模态 */
         printf("[wizard] commit ssid=%s channel=%ld interval=%ld threshold=%ld\\n",
-               p->draft->ssid,
+               (const char *)shrewd_basic_reflect_ref_get(&p->draft->ssid),
                (long)p->draft->channel,
                (long)p->draft->interval,
                (long)p->draft->threshold);
@@ -254,7 +258,7 @@ static int step3_create(shrewd_lv_view_page_t *base, lv_obj_t *container, const 
     lv_obj_t *r = row(p->base.root, "SSID");
     lv_obj_t *v = lv_label_create(r);
     lv_obj_set_width(v, lv_pct(100));
-    (void)shrewd_lv_view_bind_label_text(v, &p->draft->ssid_ref);
+    (void)shrewd_lv_view_bind_label_text(v, &p->draft->ssid);
 
     r = row(p->base.root, "通道");
     v = lv_label_create(r);

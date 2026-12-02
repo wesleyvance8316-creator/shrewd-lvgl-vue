@@ -58,7 +58,7 @@ static void test_composition(void) {
     printf("test_composition\n");
     int32_t level = 10;
     shrewd_basic_reflect_ref_t ref;
-    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_init(&ref, &level, sizeof(level)),
+    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_bind(&ref, &level, sizeof(level)),
           "ref_init");
 
     panel_summary_t panel;

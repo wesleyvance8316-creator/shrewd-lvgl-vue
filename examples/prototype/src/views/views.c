@@ -80,7 +80,7 @@ static int home_create(shrewd_lv_view_page_t *p, lv_obj_t *container, const void
     /* 列表对账:结构变化(增删/重排)走 source ref。 */
     h->list.items = h->devices;
     h->list.count = h->count;
-    (void)shrewd_basic_reflect_ref_init(&h->source, &h->list, sizeof(h->list));
+    (void)shrewd_basic_reflect_ref_bind(&h->source, &h->list, sizeof(h->list));
     h->container = list; /* 自检要数行 */
     return shrewd_lv_view_bind_list(list, &h->source, &home_list_desc, h);
 }
@@ -238,6 +238,6 @@ const shrewd_lv_view_page_desc_t prototype_settings_desc = {
 void settings_page_init(settings_page_t *p) {
     memset(p, 0, sizeof(*p));
     p->base.desc = &prototype_settings_desc;
-    (void)shrewd_basic_reflect_ref_init(&p->title, p->title_buf, sizeof(p->title_buf));
+    (void)shrewd_basic_reflect_ref_bind(&p->title, p->title_buf, sizeof(p->title_buf));
     (void)snprintf(p->title_buf, sizeof(p->title_buf), "settings");
 }

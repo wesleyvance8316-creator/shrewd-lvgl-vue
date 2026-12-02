@@ -25,9 +25,8 @@
  * 漏一个就绑不上。这是最明显的样板代码,记在摩擦清单里。
  */
 typedef struct {
-    /* 数组写不进宏,自己两行;标量用 SHREWD_LV_VIEW_REF_FIELD 一行一对。 */
-    char ssid[32];
-    shrewd_basic_reflect_ref_t ssid_ref;
+    /* `own`:数据归 ref 自己持有 —— 不用再配伴生缓冲,也不用替它管生命周期。 */
+    shrewd_basic_reflect_ref_t ssid;
 
     SHREWD_LV_VIEW_REF_FIELD(int32_t, channel);   /**< 1..13 */
     SHREWD_LV_VIEW_REF_FIELD(int32_t, secure);    /**< 0 = 关 / 1 = 开 */

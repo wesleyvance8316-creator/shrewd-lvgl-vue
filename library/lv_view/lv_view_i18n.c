@@ -53,7 +53,7 @@ int shrewd_lv_view_i18n_init(shrewd_lv_view_i18n_t *d,
     d->key_count = key_count;
     d->table = table;
     d->current_val = language;
-    return shrewd_basic_reflect_ref_init(&d->current, &d->current_val, sizeof(d->current_val));
+    return shrewd_basic_reflect_ref_bind(&d->current, &d->current_val, sizeof(d->current_val));
 }
 
 int shrewd_lv_view_i18n_set_language(shrewd_lv_view_i18n_t *d, uint32_t language) {

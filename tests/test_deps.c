@@ -27,7 +27,7 @@ int main(void) {
 
     int32_t storage = 0;
     shrewd_basic_reflect_ref_t ref;
-    check_eq_i32(shrewd_basic_reflect_ref_init(&ref, &storage, sizeof(storage)),
+    check_eq_i32(shrewd_basic_reflect_ref_bind(&ref, &storage, sizeof(storage)),
                  SHREWD_BASIC_ERR_OK,
                  "ref_init");
 

@@ -18,11 +18,11 @@ int demo_card_create(demo_card_t *c,
 
     /* 1. 状态:ref 指向同 struct 里的槽位(§design.md 5)。 */
     if (SHREWD_BASIC_ERR_OK
-        != shrewd_basic_reflect_ref_init(&c->title, c->title_buf, sizeof(c->title_buf))) {
+        != shrewd_basic_reflect_ref_bind(&c->title, c->title_buf, sizeof(c->title_buf))) {
         return SHREWD_LV_VIEW_ERR_ARG_INVALID;
     }
     if (SHREWD_BASIC_ERR_OK
-        != shrewd_basic_reflect_ref_init(&c->level, &c->level_val, sizeof(c->level_val))) {
+        != shrewd_basic_reflect_ref_bind(&c->level, &c->level_val, sizeof(c->level_val))) {
         return SHREWD_LV_VIEW_ERR_ARG_INVALID;
     }
     if (NULL != params) {

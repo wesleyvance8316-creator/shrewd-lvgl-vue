@@ -130,7 +130,7 @@ static void test_vmodel(void) {
     int32_t external = 10;
     shrewd_basic_reflect_ref_t ext_ref;
     check(SHREWD_BASIC_ERR_OK
-              == shrewd_basic_reflect_ref_init(&ext_ref, &external, sizeof(external)),
+              == shrewd_basic_reflect_ref_bind(&ext_ref, &external, sizeof(external)),
           "ref_init");
 
     demo_card_params_t params = {
