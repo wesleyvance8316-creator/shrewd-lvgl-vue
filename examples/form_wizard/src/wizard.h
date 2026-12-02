@@ -25,16 +25,14 @@
  * 漏一个就绑不上。这是最明显的样板代码,记在摩擦清单里。
  */
 typedef struct {
+    /* 数组写不进宏,自己两行;标量用 SHREWD_LV_VIEW_REF_FIELD 一行一对。 */
     char ssid[32];
     shrewd_basic_reflect_ref_t ssid_ref;
-    int32_t channel; /**< 1..13 */
-    shrewd_basic_reflect_ref_t channel_ref;
-    int32_t secure; /**< 0 = 关 / 1 = 开 */
-    shrewd_basic_reflect_ref_t secure_ref;
-    int32_t interval; /**< 采样周期,秒 1..60 */
-    shrewd_basic_reflect_ref_t interval_ref;
-    int32_t threshold; /**< 上限阈值 0..100 */
-    shrewd_basic_reflect_ref_t threshold_ref;
+
+    SHREWD_LV_VIEW_REF_FIELD(int32_t, channel);   /**< 1..13 */
+    SHREWD_LV_VIEW_REF_FIELD(int32_t, secure);    /**< 0 = 关 / 1 = 开 */
+    SHREWD_LV_VIEW_REF_FIELD(int32_t, interval);  /**< 采样周期,秒 1..60 */
+    SHREWD_LV_VIEW_REF_FIELD(int32_t, threshold); /**< 上限阈值 0..100 */
 } form_wizard_draft_t;
 
 /** 装上草稿:给初值、把每个 ref 指到自己的槽位。 */

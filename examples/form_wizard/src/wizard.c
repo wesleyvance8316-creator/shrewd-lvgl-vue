@@ -29,12 +29,12 @@ int form_wizard_draft_init(form_wizard_draft_t *d) {
     d->channel = 6;
     d->interval = 10;
     d->threshold = 80;
-    /* ref 指到同 struct 里的槽位(§5)。 */
+    /* ref 指到同 struct 里的槽位(§5)—— 一行一对。 */
     (void)shrewd_basic_reflect_ref_init(&d->ssid_ref, d->ssid, sizeof(d->ssid));
-    (void)shrewd_basic_reflect_ref_init(&d->channel_ref, &d->channel, sizeof(d->channel));
-    (void)shrewd_basic_reflect_ref_init(&d->secure_ref, &d->secure, sizeof(d->secure));
-    (void)shrewd_basic_reflect_ref_init(&d->interval_ref, &d->interval, sizeof(d->interval));
-    (void)shrewd_basic_reflect_ref_init(&d->threshold_ref, &d->threshold, sizeof(d->threshold));
+    (void)SHREWD_LV_VIEW_REF_INIT(d, channel);
+    (void)SHREWD_LV_VIEW_REF_INIT(d, secure);
+    (void)SHREWD_LV_VIEW_REF_INIT(d, interval);
+    (void)SHREWD_LV_VIEW_REF_INIT(d, threshold);
     return SHREWD_LV_VIEW_ERR_OK;
 }
 

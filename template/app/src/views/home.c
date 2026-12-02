@@ -12,7 +12,14 @@ static int home_create(shrewd_lv_view_page_t *p, lv_obj_t *container, const void
     @APP_PREFIX@_home_t *self = (@APP_PREFIX@_home_t *)p;
 
     lv_obj_t *root = lv_obj_create(container);
-    lv_obj_set_size(root, LV_HOR_RES, LV_VER_RES);
+    /*
+     * 页面根**占满容器**:宽度高度都用 `lv_pct(100)`,跟着容器走。
+     *
+     * 别写死屏宽(`LV_HOR_RES`)—— 页面一旦被壳的内容区包住就对不上;
+     * 也别不给尺寸 —— `lv_obj_create` 的默认值是 `LV_DPI_DEF`(130×130),
+     * 内容会被裁进左上角一小块。
+     */
+    lv_obj_set_size(root, lv_pct(100), lv_pct(100));
     lv_obj_set_style_pad_all(root, 0, 0);
     lv_obj_set_style_border_width(root, 0, 0);
     p->root = root;

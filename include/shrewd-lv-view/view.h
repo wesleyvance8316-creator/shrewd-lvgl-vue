@@ -507,6 +507,22 @@ typedef struct shrewd_lv_view_target {
     void (*ctx_free)(void *ctx);
 } shrewd_lv_view_target_t;
 
+/*
+ * --- 可绑定字段的样板 -----------------------------------------------
+ *
+ * 能绑的字段是**槽位 + 它的 ref** 成对出现,漏一个就绑不上。逐字段手写三行
+ * (槽位、ref、init)是最明显的样板,这两个宏把它压到两行。
+ */
+
+/** 声明一对:槽位 + ref。**只适用于标量** —— 数组写不进宏,自己写两行。 */
+#define SHREWD_LV_VIEW_REF_FIELD(type, name)                                                       \
+    type name;                                                                                     \
+    shrewd_basic_reflect_ref_t name##_ref
+
+/** 把 @p obj 的 `name_ref` 指到它自己的 `name` 槽位。 */
+#define SHREWD_LV_VIEW_REF_INIT(obj, name)                                                         \
+    shrewd_basic_reflect_ref_init(&(obj)->name##_ref, &(obj)->name, sizeof((obj)->name))
+
 /**
  * 建一条绑定。底层机制单点:applying 抑制、LV_EVENT_DELETE 清理都在这里。
  * 上层的便捷函数只是薄壳。

@@ -436,6 +436,20 @@ static void my_event_cb(const lv_obj_class_t *cls, lv_event_t *e) {
 | 回收后**新数据一变,行不动** | `bind_retarget` 之后没重跑订阅,或者根本没调它 —— 行还订在旧数据的 ref 上。改指向必须走 `shrewd_lv_view_bind_retarget`,它会顺手重跑 |
 | `bind_retarget` 报 **ARG_INVALID** | 两个 ref 宽度不一样 —— 那就不是同一种槽位,改过去会按旧宽度读新槽 |
 
+能绑的字段是**槽位 + ref** 成对出现,漏一个就绑不上。标量用宏一行一对:
+
+```c
+typedef struct {
+    char ssid[32];                                  /* 数组写不进宏,自己两行 */
+    shrewd_basic_reflect_ref_t ssid_ref;
+
+    SHREWD_LV_VIEW_REF_FIELD(int32_t, channel);     /* 槽位 + ref */
+    SHREWD_LV_VIEW_REF_FIELD(int32_t, threshold);
+} draft_t;
+
+SHREWD_LV_VIEW_REF_INIT(d, channel);                /* ref 指到自己的槽位 */
+```
+
 ---
 
 ### 虚拟化列表:回收(不拆不建,只改指向)

@@ -32,6 +32,19 @@ widget 树原地不动。省的是每行一次 `lv_obj_create` + `lv_obj_delete`
 `tests/test_list.c` 加两条:回收后 `build` 不再跑、旧槽全部改指、一棵都没拆;
 `bind_retarget` 换指向后 b 变跟着变、**a 变不动了**。
 
+### 新增:`SHREWD_LV_VIEW_REF_FIELD` / `SHREWD_LV_VIEW_REF_INIT` —— 压掉 ref 样板
+
+能绑的字段是**槽位 + ref** 成对出现,逐字段手写三行是最明显的样板(真实项目
+跑一轮时最挡路的一条)。这两个宏把它压到两行:声明用 `REF_FIELD` 一行一对、
+`REF_INIT` 一行指好。**只适用于标量** —— 数组写不进宏,自己写两行。
+
+### 修:脚手架模板把页面根写死成屏宽
+
+`template/app/src/views/home.c` 里是 `lv_obj_set_size(root, LV_HOR_RES, LV_VER_RES)`
+—— 页面一旦被壳的内容区包住就对不上;而且**这是最常踩的那个坑**:
+不给尺寸 `lv_obj_create` 拿 `LV_DPI_DEF`(130×130),内容被裁进左上角。模板改成
+`lv_pct(100) × lv_pct(100)` 并写清了为什么。
+
 ### 改:demo 的采集数据改成「乱序 + 偶发批量 + 随机游走」
 
 原来是一路从上往下、一次一台、数值是锯齿波 —— 好复现,但一眼假,而且**没演到**
