@@ -95,6 +95,63 @@ int shrewd_lv_view_shell_add_tab(shrewd_lv_view_shell_t *, const char *label);
 
 ## 4. 绑定:数据 → UI
 
+### 4.0 ref:数据格(状态的唯一句柄)
+
+一个 `ref` = **数据在哪 + 多宽 + 谁在订它**。它就是响应式的全部词汇:写它即通知、
+读它即登记。**位置不重要,生命周期重要** —— ref 必须活得比指向它的绑定久
+(所以嵌在调用方持有的 struct 里最常见,函数局部变量不行)。
+
+**两种持有方式,读写同一套入口:**
+
+| | 借用 `bind` | 持有 `own` |
+|---|---|---|
+| 数据住哪 | 调用方给的内存 | ref 自己分配 |
+| 谁释放 | **调用方** | `ref_dispose()` |
+| 适用 | Model 数据(数据中心的存储) | UI 本地状态(表单草稿、错误提示) |
+
+```c
+/* 借用:数据归调用方,ref 只是视图 */
+int  shrewd_basic_reflect_ref_bind(ref_t *ref, void *slot, size_t size);
+
+/* 持有:ref 分配、ref 释放 —— 不用配伴生缓冲,也不用替它管生命周期 */
+int  shrewd_basic_reflect_ref_own(ref_t *ref, size_t size);
+void shrewd_basic_reflect_ref_dispose(ref_t *ref);   /* 对 bind 是 no-op,幂等 */
+
+/* 换数据来源(widget 树不换),通知订阅者;**保留订阅** */
+int  shrewd_basic_reflect_ref_rebind(ref_t *ref, void *slot, size_t size);
+
+size_t shrewd_basic_reflect_ref_size(const ref_t *ref);
+```
+
+**读写只有一个入口**(裸槽位不是推荐用法 —— 写它不通知):
+
+```c
+int         shrewd_basic_reflect_ref_set(ref_t *ref, const void *value, size_t size);
+const void *shrewd_basic_reflect_ref_get(ref_t *ref);   /* 只读,别写它 */
+
+/* 标量便捷:省掉 sizeof 和强转 */
+int      shrewd_basic_reflect_ref_set_i32(ref_t *ref, int32_t v);
+int32_t  shrewd_basic_reflect_ref_get_i32(ref_t *ref);
+int      shrewd_basic_reflect_ref_set_u32(ref_t *ref, uint32_t v);
+uint32_t shrewd_basic_reflect_ref_get_u32(ref_t *ref);
+```
+
+**要定死的几条:**
+
+- `bind` / `own` 是**初始化**,会清订阅链 —— 用在未初始化或已 `dispose` 的 ref 上;
+- `rebind` **保留订阅**(它才是「换个数据来源」);
+- **宽度是 ref 身份的一部分** —— `set` / `rebind` 宽度不一致报 `REFLECT_MISMATCH`;
+- **`ref` 不能整体拷贝**(它有订阅链,拷了会断)。要传就传 `ref *`;
+- **⚠ `set` 要求宽度完全一致** —— 字符串目前得自己补到满宽(零填充的写法还没补,
+  见摩擦清单)。
+
+lvgl-vue 侧还有一条:`int shrewd_lv_view_ref_sync(ref_t *)` —— 把现值**重新广播**
+一次(等价 `set(ref, get(ref), size)`,但那种写法是 `memcpy(x, x, n)`,重叠拷贝
+是 UB,所以单独给一个)。
+
+**状态该放哪**见 guide §3 的判据:页面销毁后还该存在的 → Model,ref 在数据中心;
+不该存在的 → UI 本地,ref 在页面里用 `own`。**数据只有一份**。
+
 ### 4.1 机制(一份)
 
 ```c
