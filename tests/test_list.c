@@ -67,9 +67,29 @@ static void set_list(shrewd_basic_reflect_ref_t *ref,
     (void)shrewd_lv_view_ref_sync(ref);
 }
 
+static int g_recycle_calls;
+
+static void src_recycle(void *ctx, void *instance, const void *item) {
+    (void)ctx;
+    (void)instance;
+    (void)item;
+    g_recycle_calls += 1;
+}
+
+static const shrewd_lv_view_list_desc_t g_desc_recycle = {
+    .at = src_at,
+    .key = src_key,
+    .item_size = sizeof(int32_t),
+    .instance_size = 0,
+    .build = src_build,
+    .teardown = src_teardown,
+    .recycle = src_recycle,
+};
+
 static void reset_counters(void) {
     g_build_calls = 0;
     g_teardown_calls = 0;
+    g_recycle_calls = 0;
 }
 
 /* --- 1. 增删复用:build 只跑一次 ------------------------------------ */
@@ -319,6 +339,81 @@ static void test_virtualization(void) {
     check(lv_obj_get_child_count(container) <= scrolled, "window still bounded after a shrink");
 }
 
+/* --- 6. 回收:窗口边缘不拆不建,只改指向 -------------------------------- */
+
+static void test_recycle_reuses_widgets(void) {
+    printf("test_recycle_reuse\n");
+    lv_obj_t *container = lv_obj_create(lv_screen_active());
+    lv_obj_set_size(container, 80, 30); /* 只装得下几行,走虚拟化 */
+
+    shrewd_lv_view_list_t slot;
+    memset(&slot, 0, sizeof(slot));
+    shrewd_basic_reflect_ref_t ref;
+    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_init(&ref, &slot, sizeof(slot)),
+          "ref_init");
+    reset_counters();
+    shrewd_lv_view_list_desc_t desc = g_desc_recycle;
+    desc.item_height = 10;
+    check(SHREWD_LV_VIEW_ERR_OK == shrewd_lv_view_bind_list(container, &ref, &desc, NULL),
+          "bind_list");
+
+    static const int32_t first[8] = {1, 2, 3, 4, 5, 6, 7, 8};
+    set_list(&ref, &slot, first, 8);
+    int built = g_build_calls;
+    check(0 < built, "至少物化了几行");
+    check(0 == g_recycle_calls, "第一次没有可回收的");
+
+    /* 换成**一条都不重合**的 key:所有旧槽都该被回收,而不是拆了重建。 */
+    static const int32_t second[8] = {101, 102, 103, 104, 105, 106, 107, 108};
+    set_list(&ref, &slot, second, 8);
+    check_eq_i32(g_build_calls, built, "没有再建新的 widget");
+    check_eq_i32(g_recycle_calls, built, "旧槽全部改指到新数据上");
+    check_eq_i32(g_teardown_calls, 0, "一棵都没拆");
+
+    lv_obj_delete(container);
+}
+
+/* --- 7. bind_retarget:换 ref,订阅跟着走 ------------------------------ */
+
+static void test_bind_retarget(void) {
+    printf("test_bind_retarget\n");
+    int32_t a_val = 1;
+    int32_t b_val = 2;
+    shrewd_basic_reflect_ref_t a_ref;
+    shrewd_basic_reflect_ref_t b_ref;
+    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_init(&a_ref, &a_val, sizeof(a_val)),
+          "ref_init a");
+    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_init(&b_ref, &b_val, sizeof(b_val)),
+          "ref_init b");
+
+    lv_obj_t *label = lv_label_create(lv_screen_active());
+    check(SHREWD_LV_VIEW_ERR_OK == shrewd_lv_view_bind_label_int(label, &a_ref), "bind a");
+    check(0 == strcmp("1", lv_label_get_text(label)), "先跟 a");
+
+    /* 不是这个 obj / 不是这条 ref → NOT_FOUND */
+    lv_obj_t *other = lv_label_create(lv_screen_active());
+    check(SHREWD_LV_VIEW_ERR_NOT_FOUND == shrewd_lv_view_bind_retarget(other, &a_ref, &b_ref),
+          "别的 widget 上找不到");
+    check(SHREWD_LV_VIEW_ERR_NOT_FOUND == shrewd_lv_view_bind_retarget(label, &b_ref, &a_ref),
+          "这条绑定指向的不是 b");
+
+    check(SHREWD_LV_VIEW_ERR_OK == shrewd_lv_view_bind_retarget(label, &a_ref, &b_ref), "改指向 b");
+    check(0 == strcmp("2", lv_label_get_text(label)), "立刻显示 b 的值");
+
+    /* **订阅跟着走**:b 变它动,a 变它不动。 */
+    b_val = 42;
+    (void)shrewd_lv_view_ref_sync(&b_ref);
+    check(0 == strcmp("42", lv_label_get_text(label)), "b 变跟着变");
+    a_val = 7;
+    (void)shrewd_lv_view_ref_sync(&a_ref);
+    check(0 == strcmp("42", lv_label_get_text(label)), "a 变不动了(已经不订它)");
+
+    /* 幂等:改成自己就算成功 */
+    check(SHREWD_LV_VIEW_ERR_OK == shrewd_lv_view_bind_retarget(label, &b_ref, &b_ref), "改成自己");
+    lv_obj_delete(label);
+    lv_obj_delete(other);
+}
+
 int main(void) {
     lvgl_fixture_init();
     test_add_remove_reuse();
@@ -327,5 +422,7 @@ int main(void) {
     test_instance_owned();
     test_container_delete();
     test_virtualization();
+    test_recycle_reuses_widgets();
+    test_bind_retarget();
     return test_done("test_list");
 }

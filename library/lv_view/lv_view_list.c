@@ -248,10 +248,48 @@ static int list_key_in_window(shrewd_lv_view_list_binding_t *b,
     return 0;
 }
 
+/**
+ * 回收:窗口里没用上的槽,改指到新滚进来的项上 —— **widget 树原地不动**。
+ *
+ * 跑在对账最前面,所以后面两步看到的就是"已经对上"的状态:第 1 步不用建、
+ * 第 2 步不用拆。没有 `recycle` 钩子就不做,走老的 teardown + build。
+ */
+static void list_recycle(shrewd_lv_view_list_binding_t *b,
+                         const shrewd_lv_view_list_t *list,
+                         uint32_t first,
+                         uint32_t last) {
+    for (uint32_t i = first; (i <= last) && (i < list->count); ++i) {
+        uint32_t key = b->desc->key(b->ctx, i);
+        if (NULL != list_find(b, key)) {
+            continue; /* 已经有了 */
+        }
+        /* 找一个"马上要被释放"的槽:key 已经滚出窗口的那些。 */
+        shrewd_lv_view_list_slot_t *spare = NULL;
+        for (size_t s = 0; s < b->count; ++s) {
+            if ((NULL == b->slots[s].child)
+                || (0 != list_key_in_window(b, list, b->slots[s].key, first, last))) {
+                continue;
+            }
+            spare = &b->slots[s];
+            break;
+        }
+        if (NULL == spare) {
+            continue; /* 没有空槽,后面走 build */
+        }
+        b->desc->recycle(b->ctx, spare->instance, list_item_at(b, list, i));
+        spare->key = key;
+    }
+}
+
 static void list_reconcile(shrewd_lv_view_list_binding_t *b,
                            const shrewd_lv_view_list_t *list,
                            uint32_t first,
                            uint32_t last) {
+    /* 0. 先回收:空槽改指,树不动。 */
+    if (NULL != b->desc->recycle) {
+        list_recycle(b, list, first, last);
+    }
+
     /* 1. 命中 → 复用,不重建;未命中 → build。
        `i < list->count` 是空列表的护栏:count 为 0 时 last 会落到 0。 */
     for (uint32_t i = first; (i <= last) && (i < list->count); ++i) {

@@ -515,6 +515,19 @@ int shrewd_lv_view_bind(void *obj,
                         const shrewd_lv_view_target_t *target,
                         shrewd_basic_reflect_ref_t *ref);
 
+/**
+ * 把 @p obj 上**指向 @p old_ref 的绑定**改指向 @p new_ref。
+ *
+ * 回收 widget 树时用(§列表虚拟化):树不动,只换数据来源。换完**立刻重跑一次**
+ * 订阅是「读即登记、每轮重收」,不重跑就还订在旧 ref 上。
+ *
+ * @p old_ref 与 @p new_ref 的宽度必须一样 —— 不一样就不是同一种槽位,改过去
+ * 会按旧宽度读新槽。没找到任何绑定返回 `SHREWD_LV_VIEW_ERR_NOT_FOUND`。
+ */
+int shrewd_lv_view_bind_retarget(void *obj,
+                                 shrewd_basic_reflect_ref_t *old_ref,
+                                 shrewd_basic_reflect_ref_t *new_ref);
+
 /* --- 便捷绑定(design.md §6)------------------------------------------ */
 
 /** label 的文本:单向。ref 槽位是 `char[N]`(design.md §5)。 */
@@ -829,6 +842,21 @@ typedef struct shrewd_lv_view_list_desc {
      * 绑定随 widget 自清(design.md §3),这里不用手动解绑。
      */
     void (*teardown)(void *ctx, void *instance);
+
+    /**
+     * **回收**:把一棵已经建好的子项树改指到另一条数据上,可选。
+     *
+     * 有了它,虚拟化滚动时**在窗口边缘不拆也不建** —— 窗口里没用上的槽改指到
+     * 新滚进来的项上,widget 树原地不动。省的是每行一次 `lv_obj_create` +
+     * `lv_obj_delete` + 一串绑定,主要收益在**长时间滚动不碎片化内存**。
+     *
+     * 没有它就走 teardown + build(老行为)。
+     *
+     * 实现要点:行**绑定的是数据里的 ref**,所以改指向要用
+     * `shrewd_lv_view_bind_retarget()` 把每条绑定挪到新数据的 ref 上 ——
+     * 树不动、订阅跟着走,数据一变照样自动更新。
+     */
+    void (*recycle)(void *ctx, void *instance, const void *item);
 } shrewd_lv_view_list_desc_t;
 
 /**

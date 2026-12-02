@@ -22,11 +22,18 @@
 
 static size_t g_live_bindings;
 
+/*
+ * 活着的绑定的**单向链表**。只有 `bind_retarget` 需要它:回收 widget 树时要按
+ * 「哪个 widget + 原来指向哪个 ref」找到那条绑定改指向。没别的用途,别拿它遍历。
+ */
+typedef struct shrewd_lv_view_binding shrewd_lv_view_binding_t;
+static shrewd_lv_view_binding_t *g_bindings;
+
 size_t shrewd_lv_view_bind_count(void) {
     return g_live_bindings;
 }
 
-typedef struct shrewd_lv_view_binding {
+struct shrewd_lv_view_binding {
     shrewd_basic_reflect_effect_t effect;
     shrewd_basic_reflect_ref_t *ref;
     shrewd_lv_view_target_t target; /* 按值存:允许每条绑定自己的 ctx */
@@ -38,8 +45,9 @@ typedef struct shrewd_lv_view_binding {
      * 再碰 b**。DELETE 钩子发现正在写,就只标 disposed,由 binding_apply 收尾释放。
      */
     int disposed;
-    void *pending_next; /**< 待释放队列:write 回调里删 widget 时用 */
-} shrewd_lv_view_binding_t;
+    void *pending_next;             /**< 待释放队列:write 回调里删 widget 时用 */
+    shrewd_lv_view_binding_t *next; /**< g_bindings 链表 */
+};
 
 /*
  * **不能在 effect 运行中释放绑定** —— 绑定里嵌着 effect,而 `react_effect_run`
@@ -64,7 +72,20 @@ void shrewd_lv_view_bind_gc(void) {
 }
 
 /** ref → widget。由 effect 驱动,ref_set 时同步跑(design.md §2)。 */
+static void binding_unlink(shrewd_lv_view_binding_t *b) {
+    shrewd_lv_view_binding_t **link = &g_bindings;
+    while (NULL != *link) {
+        if (*link == b) {
+            *link = b->next;
+            b->next = NULL;
+            return;
+        }
+        link = &(*link)->next;
+    }
+}
+
 static void binding_free(shrewd_lv_view_binding_t *b) {
+    binding_unlink(b);
     shrewd_basic_reflect_effect_dispose(&b->effect);
     /* `ctx` 是为这条绑定单独分配的,就在这儿一起还掉(§3:绑定随 widget 自清)。 */
     if (NULL != b->target.ctx_free) {
@@ -142,6 +163,8 @@ int shrewd_lv_view_bind(void *obj,
     b->ref = ref;
     b->target = *target; /* 按值:调用方可以给栈上的临时 target */
     b->obj = obj;
+    b->next = g_bindings;
+    g_bindings = b;
     status = shrewd_basic_platform_alloc(&b->scratch, ref->size);
     if (SHREWD_BASIC_ERR_OK != status) {
         (void)shrewd_basic_platform_free(&slot);
@@ -569,4 +592,33 @@ int shrewd_lv_view_ref_sync(shrewd_basic_reflect_ref_t *ref) {
     int status = shrewd_basic_reflect_ref_set(ref, tmp, ref->size);
     (void)shrewd_basic_platform_free(&tmp);
     return status;
+}
+
+int shrewd_lv_view_bind_retarget(void *obj,
+                                 shrewd_basic_reflect_ref_t *old_ref,
+                                 shrewd_basic_reflect_ref_t *new_ref) {
+    if ((NULL == obj) || (NULL == old_ref) || (NULL == new_ref)) {
+        return SHREWD_LV_VIEW_ERR_ARG_INVALID;
+    }
+    if (old_ref == new_ref) {
+        return SHREWD_LV_VIEW_ERR_OK; /* 幂等 */
+    }
+    if (old_ref->size != new_ref->size) {
+        /* 宽度不一样就不是同一种槽位,改过去会按旧宽度读新槽(§15)。 */
+        return SHREWD_LV_VIEW_ERR_ARG_INVALID;
+    }
+    size_t moved = 0;
+    for (shrewd_lv_view_binding_t *b = g_bindings; NULL != b; b = b->next) {
+        if ((b->obj != obj) || (b->ref != old_ref)) {
+            continue;
+        }
+        b->ref = new_ref;
+        /*
+         * **立刻重跑一次** —— 订阅是「读即登记、每轮重收」,不重跑的话这条绑定
+         * 还订在旧 ref 上:旧数据一变它跟着动,新数据一变它不动。
+         */
+        (void)shrewd_basic_reflect_effect_run(&b->effect);
+        moved += 1;
+    }
+    return (0 != moved) ? SHREWD_LV_VIEW_ERR_OK : SHREWD_LV_VIEW_ERR_NOT_FOUND;
 }

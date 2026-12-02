@@ -141,6 +141,26 @@ static void row_teardown(void *ctx, void *instance) {
     }
 }
 
+/**
+ * **回收**:树不动,只把两条绑定挪到新数据的 ref 上。
+ *
+ * 行绑的是**数据里的 ref**(`&dev->name`),所以换数据就得改指向 ——
+ * `shrewd_lv_view_bind_retarget()` 挪完订阅跟着走,新数据一变照样自动更新,
+ * 不用复制一份到行里。虚拟化滚动时窗口边缘就靠它,不拆也不建。
+ */
+static void row_recycle(void *ctx, void *instance, const void *item) {
+    (void)ctx;
+    row_t *row = (row_t *)instance;
+    demo_device_t *old_dev = (NULL != row) ? row->dev : NULL;
+    demo_device_t *new_dev = (demo_device_t *)item; /* 列表交出来的是活数据的指针 */
+    if ((NULL == row) || (NULL == old_dev) || (NULL == new_dev) || (old_dev == new_dev)) {
+        return;
+    }
+    (void)shrewd_lv_view_bind_retarget(row->name_label, &old_dev->name, &new_dev->name);
+    (void)shrewd_lv_view_bind_retarget(row->battery_label, &old_dev->battery, &new_dev->battery);
+    row->dev = new_dev;
+}
+
 static const shrewd_lv_view_list_desc_t g_rows = {
     .at = row_at,
     .key = row_key,
@@ -149,6 +169,7 @@ static const shrewd_lv_view_list_desc_t g_rows = {
     .item_height = 56, /* > 0 = 虚拟化 */
     .build = row_build,
     .teardown = row_teardown,
+    .recycle = row_recycle,
 };
 
 static int home_create(shrewd_lv_view_page_t *base, lv_obj_t *container, const void *params) {

@@ -433,8 +433,37 @@ static void my_event_cb(const lv_obj_class_t *cls, lv_event_t *e) {
 | 换语言**标签没跟** | 文案没走 `bind_label_key`,是 `lv_label_set_text` 写死的。写死的文本不进绑定,状态变了也不动 |
 | 开了过渡**一点不动**,而且不报错 | 测试里多半是 **`lv_tick_set_cb()` 放在 `lv_init()` 之前**,被冲掉了 —— `lv_tick_get()` 永远是 0,动画和定时器全停在原地。要在 `lv_init()` **之后**设 |
 | 开过渡后**内存涨了一截** | 退场的树活到动画结束才拆。这是故意的(不然一闪就没了)—— 时长给短一点 |
+| 回收后**新数据一变,行不动** | `bind_retarget` 之后没重跑订阅,或者根本没调它 —— 行还订在旧数据的 ref 上。改指向必须走 `shrewd_lv_view_bind_retarget`,它会顺手重跑 |
+| `bind_retarget` 报 **ARG_INVALID** | 两个 ref 宽度不一样 —— 那就不是同一种槽位,改过去会按旧宽度读新槽 |
 
 ---
+
+### 虚拟化列表:回收(不拆不建,只改指向)
+
+`item_height > 0` 的列表只物化可视窗口,滚动时窗口边缘原来要 teardown + build。
+给 `list_desc_t` 一个 **`recycle`** 钩子,那一格就**改指**到新数据上 —— widget 树
+原地不动:
+
+```c
+static void row_recycle(void *ctx, void *instance, const void *item) {
+    row_t *row = instance;
+    demo_device_t *old_dev = row->dev, *new_dev = (demo_device_t *)item;
+    /* 树不动,只把绑定挪到新数据的 ref 上 —— 订阅跟着走 */
+    shrewd_lv_view_bind_retarget(row->name_label, &old_dev->name, &new_dev->name);
+    shrewd_lv_view_bind_retarget(row->battery_label, &old_dev->battery, &new_dev->battery);
+    row->dev = new_dev;
+}
+```
+
+省的是每行一次 `lv_obj_create` + `lv_obj_delete` + 一串绑定;主要收益在
+**长时间滚动不碎片化内存**。没有这个钩子就走老的 teardown + build。
+
+配套的 `shrewd_lv_view_bind_retarget(obj, old_ref, new_ref)` 把
+**`obj` 上指向 `old_ref` 的绑定**改指向 `new_ref` —— 换完**立刻重跑一次**
+(订阅是「读即登记、每轮重收」,不重跑就还订在旧 ref 上,新数据一变它不动)。
+两个 ref 的**宽度必须一样**,不是同一种槽位就报错。
+
+它不只给列表用:任何**复用 widget 树、只换数据来源**的地方都用得上。
 
 ### 页面过渡动画
 
