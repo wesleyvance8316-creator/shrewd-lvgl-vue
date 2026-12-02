@@ -24,8 +24,10 @@ static void fixture_flush(lv_display_t *disp, const lv_area_t *area, uint8_t *px
 
 void lvgl_fixture_init(void) {
     s_tick_ms = 0;
-    lv_tick_set_cb(fixture_tick_get);
     lv_init();
+    /* **必须在 lv_init 之后** —— 放在它前面会被冲掉,`lv_tick_get()` 就永远是 0:
+       动画、定时器全都停在原地,而且不报错。 */
+    lv_tick_set_cb(fixture_tick_get);
     lv_display_t *disp = lv_display_create(FIXTURE_HOR_RES, FIXTURE_VER_RES);
     lv_display_set_flush_cb(disp, fixture_flush);
     lv_display_set_buffers(

@@ -181,3 +181,15 @@ target_link_libraries(shrewd-lv-view-i18n
             shrewd-lv-view-warnings)
 
 add_test(NAME shrewd-lv-view.i18n COMMAND shrewd-lv-view-i18n)
+
+# 过渡动画的单测(导航状态立刻变,动画只管画面)。
+add_executable(shrewd-lv-view-transition
+        test_transition.c
+        lvgl_fixture.c)
+
+target_link_libraries(shrewd-lv-view-transition
+        PRIVATE
+            shrewd-lv-view
+            shrewd-lv-view-warnings)
+
+add_test(NAME shrewd-lv-view.transition COMMAND shrewd-lv-view-transition)

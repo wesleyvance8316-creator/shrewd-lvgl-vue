@@ -431,8 +431,32 @@ static void my_event_cb(const lv_obj_class_t *cls, lv_event_t *e) {
 | 交叉编译后 `find_package(lvgl)` 报 **(64bit) not compatible** | 工具链只钉了 C、没钉 CXX。lvgl 是 `LANGUAGES C CXX`,CMake 捞到**宿主的 x86 g++**,`CMAKE_SIZEOF_VOID_P` 变成 8 并烧进包版本文件。**C 和 C++ 都要钉** |
 | 崩在 `binding_free`、调用一个**栈地址** | `shrewd_lv_view_target_t` 变了(加了字段)但消费者没重编:`bind` 按新尺寸拷贝旧结构,越界读到垃圾函数指针。**改公共结构体 = 所有消费者重编** |
 | 换语言**标签没跟** | 文案没走 `bind_label_key`,是 `lv_label_set_text` 写死的。写死的文本不进绑定,状态变了也不动 |
+| 开了过渡**一点不动**,而且不报错 | 测试里多半是 **`lv_tick_set_cb()` 放在 `lv_init()` 之前**,被冲掉了 —— `lv_tick_get()` 永远是 0,动画和定时器全停在原地。要在 `lv_init()` **之后**设 |
+| 开过渡后**内存涨了一截** | 退场的树活到动画结束才拆。这是故意的(不然一闪就没了)—— 时长给短一点 |
 
 ---
+
+### 页面过渡动画
+
+**默认关** —— 嵌入式上动画要花 CPU 和内存,由应用自己开:
+
+```c
+shrewd_lv_view_nav_set_transition(&nav, SHREWD_LV_VIEW_TRANSITION_SLIDE, 200);
+/* 改主意就给 0:回到默认的「不动画」 */
+```
+
+两种:`FADE`(淡入淡出)、`SLIDE`(横向滑入滑出,前进从右、后退从左)。
+
+**一条要紧的规矩:导航状态立刻变,动画只管画面。** 守卫、释放策略、焦点、恢复
+都不认识动画 —— `nav_depth()` 在 `nav_pop()` 返回那一刻就已经减了,不是动画
+播完才减。动画唯一改变的是**拆树的时机**:
+
+- 退场时 widget 树要**活到动画结束**才拆(不然一闪就没了),所以动画期间多占
+  一份内存。屏小、内存紧就给短一点(120~180ms 够了);
+- `nav_dispose()` 会兜底把还没走完的那几棵拆掉,不留树;
+- 被盖住的那层(比如 push 时的下层)也走退场,不是立刻消失。
+
+demo 默认开 `slide 200ms`,`--transition fade|slide|none` 可换。
 
 ### 界面文案:i18n
 
@@ -578,6 +602,9 @@ SDL_VIDEODRIVER=dummy ./examples/demo/build/demo --ticks 120   # 无头跑一截
 ./examples/demo/build/demo --ticks 20 --shot home.ppm
 ./examples/demo/build/demo --ticks 20 --visit 3   --shot detail.ppm   # 深链进详情
 ./examples/demo/build/demo --ticks 20 --branch 1  --shot settings.ppm # 落到设置分支
+
+# 过渡动画:slide(默认)/ fade / none
+./examples/demo/build/demo --transition none
 ```
 
 **框架不碰 SDL** —— 窗口、像素搬运、事件读取都在 `src/platform/sdl_port.c`。

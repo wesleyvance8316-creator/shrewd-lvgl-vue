@@ -19,6 +19,7 @@
  *   --keys N      无头合成 N 次「下一个控件」,截帧上看得见焦点框走到了哪
  *   --lang NAME   起手就换语言(zh / en)—— 截两种语言的帧用
  *   --enter N     走完 --keys 之后再合成 N 次「确认」—— 验焦点上的那个能按动
+ *   --transition K 过渡动画:slide(默认)/ fade / none
  *
  * 框架不持有主循环(design.md §9.2)—— 也不持有窗口,显示/输入接入在
  * `platform/sdl_port.c`,那正是接自己板子时要写的那层。
@@ -74,6 +75,7 @@ int main(int argc, char **argv) {
     long keys = 0;
     const char *shot = NULL;
     const char *lang = NULL;
+    const char *transition = NULL;
     long enter = 0;
     for (int i = 1; i < argc; ++i) {
         if ((0 == strcmp(argv[i], "--ticks")) && (i + 1 < argc)) {
@@ -92,6 +94,8 @@ int main(int argc, char **argv) {
             lang = argv[++i]; /* 起手就换语言 */
         } else if ((0 == strcmp(argv[i], "--enter")) && (i + 1 < argc)) {
             enter = strtol(argv[++i], NULL, 10); /* 合成 N 次确认 */
+        } else if ((0 == strcmp(argv[i], "--transition")) && (i + 1 < argc)) {
+            transition = argv[++i]; /* slide / fade / none */
         }
     }
 
@@ -168,6 +172,26 @@ int main(int argc, char **argv) {
     if (SHREWD_LV_VIEW_ERR_OK != shrewd_lv_view_focus_register(&app.nav, port.keypad)) {
         printf("demo: FAILED focus_register\n");
         return 1;
+    }
+
+    /*
+     * **过场动画** —— 默认开(slide 200ms),因为 demo 就是拿来看的。
+     * 真板上内存/CPU 紧就 `--transition none`,或者给短一点。
+     * 导航状态**立刻**变,动画只管画面 —— 守卫、释放策略、焦点都不认识动画。
+     */
+    {
+        shrewd_lv_view_transition_t kind = SHREWD_LV_VIEW_TRANSITION_SLIDE;
+        if (NULL == transition) {
+            /* 默认 */
+        } else if (0 == strcmp(transition, "fade")) {
+            kind = SHREWD_LV_VIEW_TRANSITION_FADE;
+        } else if (0 == strcmp(transition, "none")) {
+            kind = SHREWD_LV_VIEW_TRANSITION_NONE;
+        } else if (0 != strcmp(transition, "slide")) {
+            printf("demo: FAILED transition %s\n", transition);
+            return 1;
+        }
+        shrewd_lv_view_nav_set_transition(&app.nav, kind, 200);
     }
 
     demo_devices_init();

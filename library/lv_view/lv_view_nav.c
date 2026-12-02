@@ -26,40 +26,166 @@
  * 还掉这一层的焦点组。**状态记在条目上**,理由和 `root` 一样(§8.3):
  * 同一个 page 实例可以同时有两层在栈里,`page->focus` 只指向活动的那一个。
  */
-static void entry_drop_focus(shrewd_lv_view_nav_entry_t *e) {
-    if (NULL == e->focus) {
+static void entry_drop_focus(shrewd_lv_view_page_t *page, lv_group_t *focus) {
+    if (NULL == focus) {
         return;
     }
-    if (e->page->focus == e->focus) {
-        e->page->focus = NULL;
+    if (page->focus == focus) {
+        page->focus = NULL;
     }
-    lv_group_delete(e->focus); /* 组员(widget)不跟着删,只摘关系 */
-    e->focus = NULL;
+    lv_group_delete(focus); /* 组员(widget)不跟着删,只摘关系 */
+}
+
+/**
+ * 拆掉一棵 widget 树的**内核**:销毁钩子 + 树 + 焦点组。
+ *
+ * 单独抽出来,是因为**过渡动画要把退场延后到动画结束才拆** —— 那时栈条目本身
+ * 已经被弹掉了(内存会被下一次 push 复用),只能靠一份拷下来的三样东西去拆。
+ */
+static void entry_destroy_core(lv_obj_t *root, shrewd_lv_view_page_t *page, lv_group_t *focus) {
+    if ((NULL == page) || (NULL == page->desc)) {
+        return;
+    }
+    if (NULL != page->desc->destroy) {
+        page->desc->destroy(page);
+    }
+    /* 拆**自己那棵**。同一 page 实例可能同时有两层在栈里,`page->root`
+       只指向活动的那棵 —— 所以树记在条目上,不能拿 page->root 去删。 */
+    if (NULL != root) {
+        if (page->root == root) {
+            page->root = NULL;
+        }
+        lv_obj_delete(root);
+    }
+    entry_drop_focus(page, focus);
 }
 
 static void entry_destroy(shrewd_lv_view_nav_entry_t *e) {
     if (0 == e->built) {
-        entry_drop_focus(e); /* create 里就失败了,组已经建出来了 */
+        entry_drop_focus(e->page, e->focus); /* create 里就失败了,组已经建出来了 */
+        e->focus = NULL;
         return;
     }
-    if (NULL != e->page->desc->destroy) {
-        e->page->desc->destroy(e->page);
-    }
-    /* 拆**自己那棵**。同一 page 实例可能同时有两层在栈里,`page->root`
-       只指向活动的那棵 —— 所以树记在条目上,不能拿 page->root 去删。 */
-    if (NULL != e->root) {
-        if (e->page->root == e->root) {
-            e->page->root = NULL;
-        }
-        lv_obj_delete(e->root);
-        e->root = NULL;
-    }
-    entry_drop_focus(e);
+    entry_destroy_core(e->root, e->page, e->focus);
+    e->root = NULL;
+    e->focus = NULL;
     e->built = 0;
 }
 
+/* --- 过渡动画(默认关)-------------------------------------------------
+ *
+ * **导航状态立刻变,动画只管画面** —— 守卫、释放策略、焦点、恢复都不认识动画。
+ * 退场那一下树不能马上拆(要看得见),所以挂在 nav 的待拆链上,动画结束再拆;
+ * `nav_dispose` 时兜底还掉剩下的。进出各一个动画,方向由调用方给:
+ * `dir > 0` 从右进 / 向左出(前进),`dir < 0` 反过来(后退),`0` 只做淡入淡出。
+ */
+
+/** 退场中、还没拆的树。挂在 nav 的 `transition_outs` 链上,dispose 时兜底。 */
+typedef struct shrewd_lv_view_anim_out {
+    struct shrewd_lv_view_anim_out *next;
+    shrewd_lv_view_nav_t *nav;
+    lv_obj_t *root;
+    shrewd_lv_view_page_t *page;
+    lv_group_t *focus;
+} anim_out_t;
+
+static void anim_set_opa(void *var, int32_t value) {
+    lv_obj_set_style_opa((lv_obj_t *)var, (lv_opa_t)value, 0);
+}
+
+/** 从 nav 的待拆链上摘下 @p item(没找到也没关系)。 */
+static void anim_out_unlink(anim_out_t *item) {
+    if ((NULL == item) || (NULL == item->nav)) {
+        return;
+    }
+    anim_out_t **link = (anim_out_t **)&item->nav->transition_outs;
+    while (NULL != *link) {
+        if (*link == item) {
+            *link = item->next;
+            return;
+        }
+        link = &(*link)->next;
+    }
+}
+
+static void anim_out_completed(lv_anim_t *a) {
+    anim_out_t *item = (anim_out_t *)a->user_data;
+    if (NULL == item) {
+        return;
+    }
+    anim_out_unlink(item); /* 先摘链,再拆 —— 拆的过程中不会再碰这条链 */
+    entry_destroy_core(item->root, item->page, item->focus);
+    void *p = item;
+    (void)shrewd_basic_platform_free(&p);
+}
+
+/** 进场:@p dir >0 从右进、<0 从左进、0 只淡入。 */
+static void anim_in(shrewd_lv_view_nav_t *nav, lv_obj_t *root, int dir) {
+    if ((NULL == nav) || (NULL == root)) {
+        return;
+    }
+    if ((0 == nav->transition_ms) || (SHREWD_LV_VIEW_TRANSITION_NONE == nav->transition)) {
+        return;
+    }
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, root);
+    lv_anim_set_duration(&a, nav->transition_ms);
+    if ((SHREWD_LV_VIEW_TRANSITION_SLIDE == nav->transition) && (0 != dir)) {
+        lv_anim_set_exec_cb(&a, (lv_anim_exec_xcb_t)lv_obj_set_x);
+        lv_anim_set_values(&a, (int32_t)dir * (int32_t)lv_obj_get_width(root), 0);
+    } else {
+        lv_anim_set_exec_cb(&a, (lv_anim_exec_xcb_t)anim_set_opa);
+        lv_anim_set_values(&a, LV_OPA_TRANSP, LV_OPA_COVER);
+    }
+    /* 起手值立刻生效:不然第一帧还是原位,看着像闪一下。 */
+    lv_anim_set_early_apply(&a, true);
+    (void)lv_anim_start(&a);
+}
+
+/**
+ * 退场:动画走完再拆。树在这期间**留着但不能点** —— 它已经不是活动页了。
+ * 退回即时销毁的情况(没开动画 / 拿不到内存)由调用方兜住。
+ */
+static void anim_out(shrewd_lv_view_nav_t *nav,
+                     lv_obj_t *root,
+                     shrewd_lv_view_page_t *page,
+                     lv_group_t *focus,
+                     int dir) {
+    anim_out_t *item = NULL;
+    if (SHREWD_BASIC_ERR_OK != shrewd_basic_platform_alloc((void **)&item, sizeof(*item))) {
+        entry_destroy_core(root, page, focus);
+        return;
+    }
+    item->nav = nav;
+    item->root = root;
+    item->page = page;
+    item->focus = focus;
+    item->next = (anim_out_t *)nav->transition_outs;
+    nav->transition_outs = item;
+
+    lv_obj_add_state(root, LV_STATE_DISABLED); /* 已失活,别再吃点击 */
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, root);
+    lv_anim_set_duration(&a, nav->transition_ms);
+    lv_anim_set_user_data(&a, item);
+    lv_anim_set_completed_cb(&a, anim_out_completed);
+    if ((SHREWD_LV_VIEW_TRANSITION_SLIDE == nav->transition) && (0 != dir)) {
+        lv_anim_set_exec_cb(&a, (lv_anim_exec_xcb_t)lv_obj_set_x);
+        lv_anim_set_values(&a, 0, -(int32_t)dir * (int32_t)lv_obj_get_width(root));
+    } else {
+        lv_anim_set_exec_cb(&a, (lv_anim_exec_xcb_t)anim_set_opa);
+        lv_anim_set_values(&a, LV_OPA_COVER, LV_OPA_TRANSP);
+    }
+    (void)lv_anim_start(&a);
+}
+
 /** 让条目成为活动页:创建(若未建)+ 激活。 */
-static int entry_activate(lv_obj_t *host, shrewd_lv_view_nav_entry_t *e) {
+static int entry_activate(shrewd_lv_view_nav_t *nav,
+                          lv_obj_t *host,
+                          shrewd_lv_view_nav_entry_t *e,
+                          int dir) {
     if (0 == e->built) {
         if (NULL == e->page->desc->create) {
             return SHREWD_LV_VIEW_ERR_ARG_INVALID;
@@ -83,6 +209,8 @@ static int entry_activate(lv_obj_t *host, shrewd_lv_view_nav_entry_t *e) {
     /* **复用缓存层时也要指回来** —— 上一次失活后 `page->focus` 可能已经被
        同一个 page 实例的另一层占走了(递归),指针得跟着活动层走。 */
     e->page->focus = e->focus;
+    /* 进场动画:整棵树已经就位、还没跑 enter —— 让 enter 期间也看得见。 */
+    anim_in(nav, e->root, dir);
     if (NULL != e->root) {
         lv_obj_set_hidden(e->root, false); /* 从缓存里回来要露出来 */
     }
@@ -98,15 +226,60 @@ static int entry_activate(lv_obj_t *host, shrewd_lv_view_nav_entry_t *e) {
  * 策略管的是**被盖住**那一下(§6.5);条目**出栈**时一律销毁,见 nav_pop。
  * 留下来的树要**藏起来** —— 否则被盖住的 RESIDENT/CACHE 页还看得见、还点得到。
  */
-static void entry_deactivate(shrewd_lv_view_nav_entry_t *e) {
+/**
+ * 拆这一层的树 —— **现在拆,或者走退场动画、动画结束再拆**。
+ * 条目本身马上可能被弹掉(内存会被下一次 push 复用),所以动画要带走的三样东西
+ * (root / page / focus)得先从条目上摘下来。
+ */
+static void entry_teardown(shrewd_lv_view_nav_t *nav,
+                           shrewd_lv_view_nav_entry_t *e,
+                           int dir,
+                           int animate) {
+    int can_animate = (NULL != nav) && (0 != nav->transition_ms)
+                      && (SHREWD_LV_VIEW_TRANSITION_NONE != nav->transition) && (NULL != e->root);
+    if ((animate) && (can_animate)) {
+        lv_obj_t *root = e->root;
+        shrewd_lv_view_page_t *page = e->page;
+        lv_group_t *focus = e->focus;
+        e->root = NULL;
+        e->focus = NULL;
+        e->built = 0;
+        anim_out(nav, root, page, focus, dir);
+        return;
+    }
+    entry_destroy(e);
+}
+
+/**
+ * 让条目失活,并按释放策略决定要不要销毁 widget 树。
+ *
+ * 策略管的是**被盖住**那一下(§6.5);条目**出栈**时一律销毁,见 entry_dismiss。
+ * 留下来的树要**藏起来** —— 否则被盖住的 RESIDENT/CACHE 页还看得见、还点得到。
+ *
+ * @p nav 为 NULL 即**不播动画**(清栈 / 恢复那些收尾场合)。
+ */
+static void entry_deactivate(shrewd_lv_view_nav_t *nav, shrewd_lv_view_nav_entry_t *e, int dir) {
     if (NULL != e->page->desc->exit) {
         e->page->desc->exit(e->page);
     }
-    if (SHREWD_LV_VIEW_RELEASE_DESTROY_ON_EXIT == e->page->desc->release) {
-        entry_destroy(e);
-    } else if (NULL != e->root) {
-        lv_obj_set_hidden(e->root, true);
+    if (SHREWD_LV_VIEW_RELEASE_DESTROY_ON_EXIT != e->page->desc->release) {
+        if (NULL != e->root) {
+            lv_obj_set_hidden(e->root, true);
+        }
+        return;
     }
+    entry_teardown(nav, e, dir, (NULL != nav) ? 1 : 0);
+}
+
+/**
+ * 出栈:跑 exit,然后**一定销毁**(释放策略管的是"被盖住",条目真走了树不能留)。
+ * 开了过渡就让树走完退场动画再拆。
+ */
+static void entry_dismiss(shrewd_lv_view_nav_t *nav, shrewd_lv_view_nav_entry_t *e, int dir) {
+    if (NULL != e->page->desc->exit) {
+        e->page->desc->exit(e->page);
+    }
+    entry_teardown(nav, e, dir, 1);
 }
 
 /**
@@ -255,7 +428,7 @@ static void stack_clear(shrewd_lv_view_nav_stack_t *stack, int exit_top) {
         stack->count -= 1;
         if (0 != top_is_active) {
             top_is_active = 0;
-            entry_deactivate(top);
+            entry_deactivate(NULL, top, 0);
         }
         entry_discard(top);
     }
@@ -339,7 +512,7 @@ static int stack_push(shrewd_lv_view_nav_t *nav,
      * **先激活、成功了才提交**。反过来的话,create() 一失败栈里就留下一个
      * 死条目,后面 save/pop/dispose 都会去读它。
      */
-    status = entry_activate(host, e);
+    status = entry_activate(nav, host, e, 1);
     if (SHREWD_LV_VIEW_ERR_OK != status) {
         entry_abort(e);
         entry_free_params(e);
@@ -348,7 +521,7 @@ static int stack_push(shrewd_lv_view_nav_t *nav,
     }
     shrewd_lv_view_nav_entry_t *prev = stack_top(stack);
     if (NULL != prev) {
-        entry_deactivate(prev);
+        entry_deactivate(nav, prev, 1);
     }
     e->seq = nav->next_seq;
     nav->next_seq += 1;
@@ -480,9 +653,34 @@ int shrewd_lv_view_focus_share(shrewd_lv_view_nav_t *nav, lv_obj_t *obj) {
     return SHREWD_LV_VIEW_ERR_OK;
 }
 
+void shrewd_lv_view_nav_set_transition(shrewd_lv_view_nav_t *nav,
+                                       shrewd_lv_view_transition_t kind,
+                                       uint16_t duration_ms) {
+    if (NULL == nav) {
+        return;
+    }
+    nav->transition = (0 == duration_ms) ? SHREWD_LV_VIEW_TRANSITION_NONE : kind;
+    nav->transition_ms = (SHREWD_LV_VIEW_TRANSITION_NONE == nav->transition) ? 0 : duration_ms;
+}
+
 void shrewd_lv_view_nav_dispose(shrewd_lv_view_nav_t *nav) {
     if (NULL == nav) {
         return;
+    }
+    /*
+     * 退场动画还没走完的树在这儿兜底拆掉 —— 它们已经不在栈里了,
+     * 不收就永远挂在 host 上(动画的 ready 回调不会再来了)。
+     */
+    {
+        anim_out_t *item = (anim_out_t *)nav->transition_outs;
+        nav->transition_outs = NULL;
+        while (NULL != item) {
+            anim_out_t *next = item->next;
+            entry_destroy_core(item->root, item->page, item->focus);
+            void *p = item;
+            (void)shrewd_basic_platform_free(&p);
+            item = next;
+        }
     }
     /* 只有**真活动**的那层栈顶还活动着;别的分支的顶层早在 switch_branch 时
        就 exit 过了,再跑一遍就违反"一次不多一次不少"(§15)。 */
@@ -607,10 +805,10 @@ int shrewd_lv_view_nav_switch_branch(shrewd_lv_view_nav_t *nav, size_t branch) {
     }
     nav->current = branch;
     if (NULL != old) {
-        entry_deactivate(old);
+        entry_deactivate(nav, old, 0);
     }
     shrewd_lv_view_nav_entry_t *now = stack_top(&nav->branches[nav->current]);
-    int status = (NULL != now) ? entry_activate(nav->host, now) : SHREWD_LV_VIEW_ERR_OK;
+    int status = (NULL != now) ? entry_activate(nav, nav->host, now, 0) : SHREWD_LV_VIEW_ERR_OK;
     nav_publish(nav);
     return status;
 }
@@ -691,16 +889,17 @@ int shrewd_lv_view_nav_pop(shrewd_lv_view_nav_t *nav) {
         return (NULL != redirect) ? shrewd_lv_view_nav_replace(nav, redirect, NULL)
                                   : SHREWD_LV_VIEW_ERR_NAV_CANCELLED;
     }
-    entry_deactivate(top);
     /*
      * **出栈即销毁**。释放策略管的是"被盖住"那一下(§6.5);条目真走了,
      * 树就不能留 —— 否则 RESIDENT/CACHE 的树永远挂在 host 上、再也够不着。
+     * 开了过渡就让树走完退场动画再拆。
      */
-    entry_destroy(top);
+    entry_dismiss(nav, top, -1);
     entry_free_params(top);
     stack->count -= 1;
     shrewd_lv_view_nav_entry_t *now = stack_top(stack);
-    int status = (NULL != now) ? entry_activate(nav_active_host(nav), now) : SHREWD_LV_VIEW_ERR_OK;
+    int status = (NULL != now) ? entry_activate(nav, nav_active_host(nav), now, -1)
+                               : SHREWD_LV_VIEW_ERR_OK;
     nav_publish(nav);
     return status;
 }
@@ -806,8 +1005,7 @@ int shrewd_lv_view_nav_replace(shrewd_lv_view_nav_t *nav,
      * `page->root` 抢走),再建新的;**建不好就把这层弹掉**,栈保持一致 ——
      * 不留半截条目。
      */
-    entry_deactivate(top);
-    entry_destroy(top);
+    entry_dismiss(nav, top, 0);
     entry_free_params(top);
     memset(top, 0, sizeof(*top));
 
@@ -819,7 +1017,7 @@ int shrewd_lv_view_nav_replace(shrewd_lv_view_nav_t *nav,
         nav_publish(nav);
         return status;
     }
-    status = entry_activate(nav_active_host(nav), top);
+    status = entry_activate(nav, nav_active_host(nav), top, 0);
     if (SHREWD_LV_VIEW_ERR_OK != status) {
         entry_abort(top);
         entry_free_params(top);
@@ -828,7 +1026,7 @@ int shrewd_lv_view_nav_replace(shrewd_lv_view_nav_t *nav,
         /* 退了一层,得把新的栈顶**重新激活**,否则它还藏着/已经拆了(§15)。 */
         shrewd_lv_view_nav_entry_t *now = stack_top(stack);
         if (NULL != now) {
-            (void)entry_activate(nav_active_host(nav), now);
+            (void)entry_activate(nav, nav_active_host(nav), now, 0);
         }
         nav_publish(nav);
         return status;
@@ -1082,7 +1280,8 @@ int shrewd_lv_view_nav_restore(shrewd_lv_view_nav_t *nav, const void *buf, size_
     nav_publish(nav);
     /* 只激活当前栈的栈顶:其余是描述,回退到它们时才建 widget(§6.5)。 */
     shrewd_lv_view_nav_entry_t *top = stack_top(nav_active(nav));
-    return (NULL != top) ? entry_activate(nav_active_host(nav), top) : SHREWD_LV_VIEW_ERR_OK;
+    return (NULL != top) ? entry_activate(nav, nav_active_host(nav), top, 0)
+                         : SHREWD_LV_VIEW_ERR_OK;
 }
 
 /* --- 诊断:把导航状态打出来(design.md §15)------------------------- */

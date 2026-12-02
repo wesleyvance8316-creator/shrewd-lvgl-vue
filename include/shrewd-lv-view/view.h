@@ -196,6 +196,18 @@ typedef struct shrewd_lv_view_nav_stack {
 #define SHREWD_LV_VIEW_FOCUS_MAX 16
 
 /**
+ * 过渡动画的种类。
+ *
+ * **默认 `NONE`** —— 嵌入式上动画要花 CPU 和内存,由应用自己开
+ * (`shrewd_lv_view_nav_set_transition`)。开多长时间也是应用的事。
+ */
+typedef enum shrewd_lv_view_transition {
+    SHREWD_LV_VIEW_TRANSITION_NONE = 0, /**< 不动画(默认) */
+    SHREWD_LV_VIEW_TRANSITION_FADE,     /**< 淡入 / 淡出 */
+    SHREWD_LV_VIEW_TRANSITION_SLIDE     /**< 横向滑入 / 滑出(前进从右、后退从左) */
+} shrewd_lv_view_transition_t;
+
+/**
  * 导航:**分层的栈**(architecture.md §6.9)。
  *
  *   - **分支**:tab 各持独立栈,`switch_branch` 换分支、不产生历史;
@@ -238,6 +250,15 @@ typedef struct shrewd_lv_view_nav {
     size_t focus_indev_count;
     lv_obj_t *focus_shared[SHREWD_LV_VIEW_FOCUS_MAX];
     size_t focus_shared_count;
+
+    /**
+     * 过渡动画(**默认关**)。导航状态**立刻**变,动画只管画面 —— 守卫、
+     * 释放策略、焦点、恢复都不认识动画。退场那一下树要活到动画结束才拆,
+     * 中途挂在 `transition_outs` 链上,`nav_dispose` 兜底还掉。
+     */
+    shrewd_lv_view_transition_t transition;
+    uint16_t transition_ms;
+    void *transition_outs; /**< 退场中、还没拆的树(内部链) */
 } shrewd_lv_view_nav_t;
 
 /**
@@ -259,6 +280,17 @@ int shrewd_lv_view_nav_init(shrewd_lv_view_nav_t *nav,
  * 标题从此不再跟随(§15)。
  */
 void shrewd_lv_view_nav_dispose(shrewd_lv_view_nav_t *nav);
+
+/**
+ * 开过渡动画。@p duration_ms 给 0 即关(回到默认)。
+ *
+ * **导航状态立刻变**,动画只管画面:守卫、释放策略、焦点、恢复都不认识动画。
+ * 退场时 widget 树会**活到动画结束**才拆,所以动画期间它还在占内存 ——
+ * 屏小、内存紧的地方给短一点(120~180ms 足够)。
+ */
+void shrewd_lv_view_nav_set_transition(shrewd_lv_view_nav_t *nav,
+                                       shrewd_lv_view_transition_t kind,
+                                       uint16_t duration_ms);
 
 void shrewd_lv_view_nav_set_guard(shrewd_lv_view_nav_t *nav,
                                   shrewd_lv_view_guard_fn guard,
