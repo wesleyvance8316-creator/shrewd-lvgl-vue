@@ -14,13 +14,12 @@
 
 ```c
 shrewd_basic_reflect_ref_t title;
-char title_buf[32] = "hello";
-shrewd_basic_reflect_ref_init(&title, title_buf, sizeof(title_buf));
+shrewd_basic_reflect_ref_own(&title, 32);          /* 数据归 ref 自己持有 */
+shrewd_basic_reflect_ref_set(&title, "hello", 6);
 
 shrewd_lv_view_bind_label_text(my_label, &title);   /* 绑一次 */
 
-strncpy(title_buf, "world", sizeof(title_buf) - 1);
-shrewd_basic_reflect_ref_set(&title, title_buf, sizeof(title_buf));
+shrewd_basic_reflect_ref_set(&title, "world", 6);
 /* my_label 现在自己就是 "world" —— 你没写 set_text */
 ```
 
@@ -100,46 +99,81 @@ static const shrewd_lv_view_page_desc_t home_desc = {
 
 ## 3. 让数据驱动 UI
 
-状态放在页面自己的 struct 里,**ref 指向同 struct 的槽位**:
+**先分清这份数据是谁的** —— 这一步错了,后面全是白搭:
+
+> 这份数据在**页面销毁之后**还应不应该存在?
+>
+> - **不应该**(错误提示、表单草稿、展开/收起、页面标题)→ **UI 本地状态**,
+>   ref 放页面 struct 里,用 `own`;
+> - **应该**(设备名、电量、在线、告警)→ **Model 数据**,ref 放**数据中心**,
+>   页面里只存 `shrewd_ref_t *`,**绝不存副本**。
+
+### 3.1 UI 本地状态:ref 放页面,`own`
+
+`own` 之后**数据归 ref 自己** —— 不用再给每份数据配一个伴生缓冲,也不用替它
+操心生命周期:
 
 ```c
 typedef struct {
     shrewd_lv_view_page_t base;
-    shrewd_basic_reflect_ref_t title;
-    char title_buf[32];
+    shrewd_basic_reflect_ref_t title;  /* own:UI 本地,数据 ref 自己持有 */
     shrewd_basic_reflect_ref_t level;
-    int32_t level_val;
     lv_obj_t *label, *slider;
+} home_page_t;
+
+/* create 里 */
+shrewd_basic_reflect_ref_own(&h->title, 32);
+shrewd_basic_reflect_ref_own(&h->level, sizeof(int32_t));
+shrewd_lv_view_bind_label_text(h->label, &h->title);
+shrewd_lv_view_bind_slider_value(h->slider, &h->level);
+
+/* destroy 里:数据一起还掉 */
+shrewd_basic_reflect_ref_dispose(&h->title);
+shrewd_basic_reflect_ref_dispose(&h->level);
+```
+
+### 3.2 Model 数据:ref 在数据中心,页面只拿指针
+
+数据从 dbus 总线过、住在数据中心里 —— 那 UI 就**不该再抄一份**:
+
+```c
+typedef struct {
+    shrewd_lv_view_page_t base;
+    shrewd_basic_reflect_ref_t *battery; /* ← 指向数据中心,不是副本 */
+} home_page_t;
+
+/* create 里 */
+p->battery = store_ref(DEV_BATTERY, id);          /* 数据中心给的 */
+shrewd_lv_view_bind_label_int(label, p->battery);
+```
+
+于是采集线程只要写一次,所有绑着它的界面一起变 —— **零副本、零同步**:
+
+```c
+shrewd_basic_reflect_ref_set_i32(store_ref(DEV_BATTERY, id), next);
+```
+
+### 3.3 ❌ 反模式:页面持有 Model 数据的副本
+
+```c
+/* 页面拿着数据中心那份的拷贝,还要再 ref_set 一次 —— 两份数据、两次写,
+   而且采集线程还在改原件,副本什么时候追上是笔糊涂账。 */
+typedef struct {
+    shrewd_lv_view_page_t base;
+    shrewd_basic_reflect_ref_t battery;
+    int32_t battery_val;        /* ← 这是副本,不该有 */
 } home_page_t;
 ```
 
-`create` 里建树 + 逐个绑定:
+**判据一句话**:数据只有一份。UI 本地状态归页面,Model 数据归数据中心,
+中间不许有第三份。
+
+之后**只改数据**(读写只有一个入口,别去摸裸指针):
 
 ```c
-shrewd_basic_reflect_ref_init(&h->title, h->title_buf, sizeof(h->title_buf));
-shrewd_basic_reflect_ref_init(&h->level, &h->level_val, sizeof(h->level_val));
-
-h->label  = lv_label_create(p->root);
-h->slider = lv_slider_create(p->root);
-
-shrewd_lv_view_bind_label_text(h->label, &h->title);
-shrewd_lv_view_bind_slider_value(h->slider, &h->level);
-```
-
-之后**只改数据**:
-
-```c
-h->level_val = 42;
-shrewd_basic_reflect_ref_set(&h->level, &h->level_val, sizeof(h->level_val));
+shrewd_basic_reflect_ref_set_i32(&h->level, 42);
 /* slider 自己变 42 */
 ```
-
-**销毁时不要手动解绑** —— 绑定挂在 widget 上,`lv_obj_delete(root)` 时级联自清。
-这是"widget 即作用域"。
-
-> 参数(`params`)走 reflect 描述、只放简单值(可序列化);复杂数据一律走状态系统。
-
----
 
 ## 4. 双向:v-model
 
@@ -188,7 +222,7 @@ static const shrewd_lv_view_list_desc_t desc = {
 };
 
 shrewd_lv_view_list_t slot = { .items = devices, .count = n };
-shrewd_basic_reflect_ref_init(&slot_ref, &slot, sizeof(slot));
+shrewd_basic_reflect_ref_bind(&slot_ref, &slot, sizeof(slot));
 shrewd_lv_view_bind_list(container, &slot_ref, &desc, NULL);
 
 /* 增删改结构:改 slot 再 ref_set,对账自动做增删复用 */
