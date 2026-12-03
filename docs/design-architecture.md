@@ -98,14 +98,23 @@ shrewd_basic_dbus_set(bus, path, in, size, stamp);   /* 唯一写入口 */
 > 订阅回调跑在**总线分发线程**,里面**只做搬运**;
 > `lv_*` 与 effect **只在 UI 线程**跑。
 
-### 3.3 UI 写回:v-model
+### 3.3 UI 写回:v-model 是「请求」,不是「事实」
 
 ```
-LVGL indev → VALUE_CHANGED → binding read → ref_set(UI 线程内,同步)
+LVGL indev → VALUE_CHANGED
+   ├─ binding read → ref_set(本地)     ← 乐观:手感要跟手
+   └─ ViewModel 显式 dbus_set(请求)  ← 不是自动的,见 §4.3
+         └→ 钩子(校验 / 钳位 / 拒绝)
+              └→ 真正的值 → 通知 → GUI 订阅 → ref_set   ← **以这里为准**
 ```
 
-同一条窄口。要广播给别的模块,由 ViewModel 决定是否再写回 dbus
-(**默认不写回** —— UI 不是数据生产者)。
+**在嵌入式设备上,UI 的写是「请求」**:钩子九宫格里有校验、钳位、限速、
+权限 —— 拖到 100 设备可能只肯到 30,有的写会被直接拒绝。
+
+> **UI 显示的真值以「通知」回来的为准。**
+> 自动写回 + 本地立即生效 = 显示一个没被确认的值(看到 100、设备停在 30)。
+
+乐观更新是**可选模式**(有的界面不跟手,只等通知),不是默认。
 
 ---
 
@@ -148,6 +157,48 @@ struct shrewd_basic_reflect_ref {
 否则从字段写进去整块的订阅者听不到 = 静默不同步。
 
 配套:`ref_batch_begin/commit`(攒一批写、一次通知)解「一次总线消息改多字段」。
+
+### 4.3 「path → ref」映射归应用,框架只给 `watch`
+
+映射**不是一对一**:一个 path 落到多个 ref、多个 path 聚合成一个 ref、
+通配订阅一条通知落一堆、还有派生(`computed`)。**表一旦进框架,就得处理
+一对多 / 通配 / 聚合 —— 那是长成一个小规则引擎。**
+
+Vue 的答案是:**映射写在组件里**(`watch(store.x, v => this.y = v)`),
+不是全局表。对应过来:
+
+```c
+/* 框架给的原语:订阅 + **保证 fn 跑在 UI 线程** */
+int shrewd_lv_view_watch(bus, const char *pattern,
+                         shrewd_lv_view_watch_fn fn, void *ctx);
+
+/* 应用在 fn 里自由映射 —— 已经在 UI 线程 */
+static int on_battery(void *ctx, const note_t *n) {
+    ref_set(&g_vm.battery, n->value);
+    return 0;
+}
+```
+
+**原语归框架(`watch` + 线程搬运),映射归应用。** `{path, ref}` 表是应用
+可以自己写的一层糖,不进 API —— 真实映射常常要过滤、聚合、钳位,那是代码的活。
+
+**唯一必须框架兜住的**:`watch` 的回调**保证跑在 UI 线程**。每个 GUI 都会
+写错这一点,而写错了是静默崩溃。
+
+### 4.4 UI 不自动写回 dbus
+
+| | 自动写回 | 显式 `dbus_set` |
+|---|---|---|
+| UI 是数据生产者? | **是**(错) | 否,是**请求方** |
+| 守卫 / 钳位生效? | 绕不过去 | 自然生效 |
+| UI 本地状态(草稿 / 滚动位置) | **被迫上总线** | 自己留着 |
+| 回环防护 | **必须**(ref→dbus→notify→ref→…) | 天然没有 |
+
+**回环那条尤其脏** —— 得靠标志位去重,而**总线已经有 `version`**:
+显式写回时用它判重,比在 GUI 里加标志干净。
+
+一句话:**UI 不是数据生产者,是请求方。** 写回由 ViewModel 显式发
+`dbus_set`;真值以通知为准;乐观更新是可选模式,不是默认。
 
 ### 4.2 为什么整块而不是按字段追踪
 
@@ -209,7 +260,7 @@ C 没有 Proxy:`ref_get` 交出裸指针,读者摸哪个字段**箱子看不见*
 | `ref_set_str` / `ref_set_field`(可选) | 字符串零填充;字段便捷写 |
 | `ref_batch_begin/commit` | 攒一批写、一次通知 |
 | `ref_dump` / `ref_validate` | 用 reflect 的能力(白拿) |
-| `path → ref` 映射 | GUI 侧的订阅登记(哪个 path 落到哪个 ref) |
+| `shrewd_lv_view_watch` | 订阅 + **保证回调在 UI 线程**;映射归应用写 |
 | doxygen 门禁**跨仓** | `check-doxygen.py` 把 `../shrewd-basic/include` 纳入 |
 | 文档-接口一致性检查 | 文档里的 `shrewd_*` 必须在头文件存在且签名一致 |
 
@@ -243,14 +294,14 @@ C 没有 Proxy:`ref_get` 交出裸指针,读者摸哪个字段**箱子看不见*
 
 ---
 
-## 9. 要你拍板的四处
+## 9. 已定的决策
 
-1. **`ref_bind` 要不要也带 type?** 我倾向**要**(`bind(ref, type, slot)`)——
-   否则借用这条路享受不到校验/打印;`ref_bind_raw` 留给「一坨字节」。
-2. **GUI 侧的「path → ref」映射放哪?** 我倾向**框架给一个薄的登记表**
-   (`shrewd_lv_view_watch_path(path, ref)`),因为每个 GUI 都要写一遍;
-   但表的内容(哪个 path 对哪个 ref)归应用。
-3. **UI 写回要不要自动回写 dbus?** 我倾向**默认不写回** —— UI 不是数据生产者,
-   要写回由 ViewModel 显式调 `dbus_set`(显式胜过隐式)。
-4. **发版节奏**:第 1 步做完就发 0.3.0,还是等 1–8 全完再发?
-   我倾向**等全完** —— 这次是收敛性重构,半截发出去会让人反复重编。
+| # | 决定 |
+|---|---|
+| 1 | `ref_bind` **带 type**(`bind(ref, type, slot)`);`ref_bind_raw` 留给「一坨字节」 |
+| 2 | 「path → ref」映射**归应用**,框架只给 `shrewd_lv_view_watch`(保证回调在 UI 线程)。**表不进 API** |
+| 3 | UI **不自动写回** dbus;写回由 ViewModel 显式发 `dbus_set`;真值以通知为准,乐观更新可选 |
+| 4 | 发版节奏待代码动起来再说 |
+
+**两条的共同点**:都选**给原语、不给糖** —— 表装不下一对多/通配/聚合;
+自动写回把「请求」当成了「事实」。
