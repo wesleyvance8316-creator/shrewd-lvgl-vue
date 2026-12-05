@@ -27,13 +27,24 @@ extern demo_device_t demo_devices[DEMO_DEVICE_COUNT];
 void demo_devices_init(void);
 
 /**
- * 起一条采集线程,把电量经 @p bridge 送进 UI 线程。
+ * 在总线上挂出电量节点(`/dev/<id>/battery`)。**写入前必须挂**,
+ * 否则 `dbus_set` 写不进去。
+ */
+int demo_devices_mount(shrewd_basic_dbus_t *bus);
+
+/**
+ * 起一条采集线程:写 `dbus_set` —— **数据住总线,采集线程不认识 ref**。
  *
  * @p seed 决定这一串数据:**同一个 seed 就是同一串**,截图 / CI 复现得起
- * (demo 的 `--seed`)。给 0 就用一个固定缺省值 —— demo 默认要能复现,
- * 想换花样自己传个数。
+ * (demo 的 `--seed`)。给 0 就用一个固定缺省值 —— demo 默认要能复现。
  */
-int demo_feed_start(shrewd_lv_view_bridge_t *bridge, uint32_t seed);
+int demo_feed_start(shrewd_basic_dbus_t *bus, uint32_t seed);
+
+/**
+ * GUI 侧订阅:把总线上变过来的电量落到 UI 的 ref 上。
+ * **回调保证跑在 UI 线程**(`shrewd_lv_view_watch` 兜住)。
+ */
+int demo_devices_watch(shrewd_lv_view_app_t *app, shrewd_basic_dbus_t *bus);
 
 void demo_feed_stop(void);
 

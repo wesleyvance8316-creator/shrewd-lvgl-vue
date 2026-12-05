@@ -199,6 +199,27 @@ int main(int argc, char **argv) {
     }
 
     demo_devices_init();
+
+    /*
+     * **数据总线 = 数据中心**。设备数据住这儿,采集线程写它、GUI 订它 ——
+     * 采集方不需要认识 ref,GUI 也不持有副本。
+     */
+    shrewd_basic_dbus_t *g_bus = NULL;
+    shrewd_basic_dbus_options_t bus_opts;
+    (void)memset(&bus_opts, 0, sizeof(bus_opts));
+    bus_opts.sync_notify = 0; /* 通知走分发线程 —— 真实形态 */
+    if (SHREWD_BASIC_ERR_OK != shrewd_basic_dbus_create(&bus_opts, &g_bus)) {
+        printf("demo: FAILED dbus_create\n");
+        return 1;
+    }
+    if (SHREWD_LV_VIEW_ERR_OK != demo_devices_mount(g_bus)) {
+        printf("demo: FAILED devices_mount\n");
+        return 1;
+    }
+    if (SHREWD_LV_VIEW_ERR_OK != demo_devices_watch(&app, g_bus)) {
+        printf("demo: FAILED devices_watch\n");
+        return 1;
+    }
     demo_home_init(&g_home, &app.nav, &g_detail.base);
     demo_detail_init(&g_detail, &app.nav);
     demo_settings_init(&g_settings, &app.nav);
@@ -210,7 +231,7 @@ int main(int argc, char **argv) {
         return 1;
     }
     shrewd_lv_view_app_set_bridge(&app, &bridge);
-    (void)demo_feed_start(&bridge, (uint32_t)seed);
+    (void)demo_feed_start(g_bus, (uint32_t)seed);
 
     /*
      * **恢复要按 name 找回实例**,所以先把所有可恢复的页面登记一遍

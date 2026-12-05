@@ -8,6 +8,8 @@
 #include "devices.h"
 
 #include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
@@ -17,7 +19,9 @@ demo_device_t demo_devices[DEMO_DEVICE_COUNT];
 
 static pthread_t g_thread;
 static _Atomic int g_running; /* §15:stop 从别的线程写,别当普通 int */
-static shrewd_lv_view_bridge_t *g_bridge;
+static shrewd_basic_dbus_t *g_bus;
+static shrewd_lv_view_watch_t g_watch;
+static char g_paths[DEMO_DEVICE_COUNT][32];
 
 /*
  * 采集线程**自己的**电量镜像:电量槽位是 UI 线程在写,采集线程去读就是数据
@@ -94,22 +98,62 @@ static void *feed_main(void *arg) {
                 next = 100;
             }
             s_shadow[i] = next;
-            /* 数据侧只投递:UI 线程的 drain 会去 ref_set。 */
-            (void)shrewd_lv_view_bridge_post(
-                g_bridge, &demo_devices[i].battery, &next, sizeof(next));
+            /* **写总线** —— 数据住那儿,采集线程不认识 ref、不认识 GUI。 */
+            (void)shrewd_basic_dbus_set(g_bus, g_paths[i], &next, sizeof(next), NULL);
         }
         usleep(200 * 1000);
     }
     return NULL;
 }
 
-int demo_feed_start(shrewd_lv_view_bridge_t *bridge, uint32_t seed) {
-    if (NULL == bridge) {
+int demo_devices_mount(shrewd_basic_dbus_t *bus) {
+    if (NULL == bus) {
+        return SHREWD_LV_VIEW_ERR_ARG_INVALID;
+    }
+    for (int i = 0; i < DEMO_DEVICE_COUNT; ++i) {
+        (void)snprintf(g_paths[i], sizeof(g_paths[i]), "/dev/%d/battery", demo_devices[i].id);
+        shrewd_basic_dbus_mount_t mount;
+        (void)memset(&mount, 0, sizeof(mount));
+        mount.type = &shrewd_basic_reflect_int32;
+        mount.store = SHREWD_BASIC_DBUS_STORE_OWNED;
+        shrewd_basic_dbus_handle_t *h = NULL;
+        int status = shrewd_basic_dbus_mount(bus, g_paths[i], &mount, &h);
+        if (SHREWD_BASIC_ERR_OK != status) {
+            return status;
+        }
+    }
+    return SHREWD_LV_VIEW_ERR_OK;
+}
+
+/** GUI 侧:通知落到 UI 的 ref 上(**回调已在 UI 线程**)。 */
+static int on_battery(void *ctx, const shrewd_basic_dbus_note_t *note) {
+    (void)ctx;
+    if ((NULL == note->value) || (sizeof(int32_t) != note->size) || (NULL == note->path)) {
+        return 0;
+    }
+    /* path 形如 /dev/<id>/battery —— 用 id 对回 demo_devices。 */
+    int id = 0;
+    if (1 != sscanf(note->path, "/dev/%d/battery", &id)) {
+        return 0;
+    }
+    if ((1 <= id) && (id <= DEMO_DEVICE_COUNT)) {
+        (void)shrewd_basic_reflect_ref_set(&demo_devices[id - 1].battery,
+                                           (const void *)note->value);
+    }
+    return 0;
+}
+
+int demo_devices_watch(shrewd_lv_view_app_t *app, shrewd_basic_dbus_t *bus) {
+    return shrewd_lv_view_watch(app, &g_watch, bus, "/dev/*/battery", on_battery, NULL);
+}
+
+int demo_feed_start(shrewd_basic_dbus_t *bus, uint32_t seed) {
+    if (NULL == bus) {
         return SHREWD_LV_VIEW_ERR_ARG_INVALID;
     }
     /* seed 0 给个固定缺省:xorshift 不能从 0 起步,demo 也不该默认真随机。 */
     g_rng = (0 != seed) ? seed : 0x2545F491u;
-    g_bridge = bridge;
+    g_bus = bus;
     /*
      * **先置 1 再建线程** —— 反过来的话,新线程可能先跑起来读到 0,
      * 循环一次都不进就退出了(§15)。失败再退回 0,并让 stop 别去 join。
@@ -117,7 +161,7 @@ int demo_feed_start(shrewd_lv_view_bridge_t *bridge, uint32_t seed) {
     g_running = 1;
     if (0 != pthread_create(&g_thread, NULL, feed_main, NULL)) {
         g_running = 0;
-        g_bridge = NULL;
+        g_bus = NULL;
         return SHREWD_LV_VIEW_ERR_FULL;
     }
     return SHREWD_LV_VIEW_ERR_OK;
@@ -129,5 +173,6 @@ void demo_feed_stop(void) {
     }
     g_running = 0;
     (void)pthread_join(g_thread, NULL);
-    g_bridge = NULL;
+    shrewd_lv_view_unwatch(&g_watch);
+    g_bus = NULL;
 }
