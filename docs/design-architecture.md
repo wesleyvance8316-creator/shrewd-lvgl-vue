@@ -141,12 +141,25 @@ struct shrewd_basic_reflect_ref {
 
 **读写只有一个入口**:
 
-- `ref_set(ref, value)` —— **宽度从 type 来,不传 size**;写前**校验**;
-  结构体按 type **深拷贝**;`char[]` 自动零填充;
+- `ref_set(ref, value)` —— **宽度从 type 来,不传 size**;写前**校验**
+  (`reflect_check` 走遍类型图的 `ops->check`,非法值不进数据);
+  **深拷贝暂时做不了** —— 见下面「待 reflect 补的口子」;
+- `ref_set_str(ref, text)` —— **写文本**的入口:拷到 NUL 为止、**零填充**到 ref
+  宽度、超长截断。**对任何够宽的 ref 都成立,不看 type** —— reflect 的内置串
+  (`string`/`string16`/`string32`)是**指针型**(size=8),定长字符数组要调用方
+  自己声明,所以不该让 `ref_set` 去猜 kind;
 - `ref_get(ref)` —— 读 + 登记依赖。
 
 **逃生舱**:`ref_bind_raw(ref, slot, size)`(无 type,退回现在的行为)——
 给「就是一坨字节」的场合。**例外,不是默认。**
+
+**待 reflect 补的口子:深拷贝进槽位。** `ops->destroy` 是 `ops->copy` 的逆,
+**连对象本身一起释放**(「Release an object produced by copy」)。而 ref 的槽位
+不是 `copy` 出来的,拿 `destroy` 去清它会把槽位 free 掉(实测
+`free(): invalid pointer`)。要支持"拷进已有槽位",reflect 需要
+**`ops->release(pointee)`** —— 只放它持有的一切、不放对象本身。
+在那之前 `ref_set` 是**浅拷贝**,带指针目标的类型由应用自己用
+`reflect_copy`/`reflect_destroy` 管。
 
 ### 4.1 变更粒度:**整块通知**
 
