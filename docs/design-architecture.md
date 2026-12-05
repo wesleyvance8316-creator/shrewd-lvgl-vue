@@ -153,13 +153,18 @@ struct shrewd_basic_reflect_ref {
 **逃生舱**:`ref_bind_raw(ref, slot, size)`(无 type,退回现在的行为)——
 给「就是一坨字节」的场合。**例外,不是默认。**
 
-**待 reflect 补的口子:深拷贝进槽位。** `ops->destroy` 是 `ops->copy` 的逆,
-**连对象本身一起释放**(「Release an object produced by copy」)。而 ref 的槽位
-不是 `copy` 出来的,拿 `destroy` 去清它会把槽位 free 掉(实测
-`free(): invalid pointer`)。要支持"拷进已有槽位",reflect 需要
-**`ops->release(pointee)`** —— 只放它持有的一切、不放对象本身。
-在那之前 `ref_set` 是**浅拷贝**,带指针目标的类型由应用自己用
-`reflect_copy`/`reflect_destroy` 管。
+**深拷贝进槽位:还差一个口子。** 已经补上的是 `ops->release(pointee)`
+(**放掉它持有的一切、不动对象本身** —— `destroy` 去掉最后那一下),它让
+"就地清空一个槽位"成为可能。
+
+但**克隆写进已有内存**还缺 `ops->copy_into(dst, src)`:`copy` 只能克隆出
+**新分配**的对象,而 ref 的槽位是定长缓冲,搬不进去(实测
+`destroy 旧 + copy 新 + 搬根` → `free(): invalid pointer`)。
+
+**在那之前立了一条安全规矩**:声明了 `ops->copy` 的类型(持有指针)
+**不许浅拷贝** —— 共享指针之后两边各 release 一次就是双释放。`ref_set` 现在
+**宁可拒**(`REFLECT_NOT_SUPPORTED`)。没 `ops->copy` 的类型 memcpy 就是完整
+拷贝,安全。
 
 ### 4.1 变更粒度:**整块通知**
 
