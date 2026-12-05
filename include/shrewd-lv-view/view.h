@@ -19,6 +19,7 @@
 
 #include "lvgl/lvgl.h"
 #include "shrewd-basic/reflect/react.h"
+#include "shrewd-basic/dbus/dbus.h"
 #include "shrewd-basic/reflect/reflect.h"
 
 /** Library version string (SemVer; 0.x = API free to change). */
@@ -78,6 +79,8 @@ typedef struct shrewd_lv_view_bridge shrewd_lv_view_bridge_t; /* 前置:app 要�
 /** A component library's registration entry (docs/design.md §7.7). */
 /* 前置:壳的 `add_tab_key` 要用它,而表在后面才定义。 */
 typedef struct shrewd_lv_view_i18n shrewd_lv_view_i18n_t;
+/* 前置:app 要持有一个订阅列表,而 watch 在后面才定义。 */
+typedef struct shrewd_lv_view_watch shrewd_lv_view_watch_t;
 
 typedef struct shrewd_lv_view_plugin {
     const char *name;
@@ -406,6 +409,9 @@ typedef struct shrewd_lv_view_app {
     shrewd_lv_view_bridge_t *bridge; /**< 可选:每 tick drain 它 */
     const shrewd_lv_view_plugin_t *plugins[SHREWD_LV_VIEW_MAX_PLUGINS];
     size_t plugin_count;
+    /** 订阅:`app_step` 每步把它们攒下的通知在 UI 线程落地。 */
+    shrewd_lv_view_watch_t *watches[SHREWD_LV_VIEW_FOCUS_MAX];
+    size_t watch_count;
 } shrewd_lv_view_app_t;
 
 /**
@@ -651,6 +657,72 @@ void shrewd_lv_view_emits_dump(const shrewd_lv_view_emits_t *emits,
  * **重叠拷贝是 UB**(§15)。这里走一个临时副本,哪儿都安全。
  */
 int shrewd_lv_view_ref_sync(shrewd_basic_reflect_ref_t *ref);
+
+/*
+ * ==========================================================================
+ * 订阅:GUI 从数据总线收数据
+ * ==========================================================================
+ *
+ * **GUI 是订阅者,不是数据生产者。** 数据住在 dbus(唯一数据中心),写入者
+ * 只认 `dbus_set`/`touch`/`publish` —— 不需要认识 ref、不需要认识 GUI。
+ *
+ * 框架提供的是**订阅 + 线程搬运**这一段:回调里把值落到 UI 侧的 ref 上,
+ * 之后就是响应式的事了。
+ *
+ * **为什么必须框架兜住**:订阅回调跑在**总线的分发线程**上(dbus 的通知是
+ * 异步分发的),而 `lv_*` 与 effect 只能在 UI 线程跑 —— 在回调里直接碰 widget
+ * 是**静默崩溃**,每个 GUI 都会写错。所以搬运这件事不留给应用。
+ *
+ * ```c
+ * static int on_battery(void *ctx, const shrewd_basic_dbus_note_t *note) {
+ *     // 已经在 UI 线程了
+ *     shrewd_basic_reflect_ref_set((shrewd_basic_reflect_ref_t *)ctx, note->value);
+ *     return 0;   // 已经在 UI 线程,直接落值
+ * }
+ * shrewd_lv_view_watch(&app, &w, bus, "dev/+/battery", on_battery, &ref);
+ * ```
+ *
+ * **映射(path → ref)归应用**:一对多、多对一聚合、通配、派生都要在 fn 里写,
+ * 框架不猜。
+ */
+
+/**
+ * 订阅回调:**保证跑在 UI 线程**。
+ * @param note 本条通知(`value` 是快照,回调期间有效)。
+ */
+typedef int (*shrewd_lv_view_watch_fn)(void *ctx, const shrewd_basic_dbus_note_t *note);
+
+/** 订阅句柄:调用方持有、永久(和页面实例一个待遇)。 */
+struct shrewd_lv_view_watch {
+    shrewd_lv_view_watch_fn fn; /**< UI 线程上被调 */
+    void *ctx;
+    void *impl; /**< 内部:订阅句柄 + 待落地队列 */
+};
+
+/**
+ * 订阅一个 path 模式,把通知送到 UI 线程。
+ *
+ * @param w       调用方持有的句柄。
+ * @param bus     数据总线。
+ * @param bridge  跨线程搬运的桥(回调里投给它,drain 在 UI 线程落地)。
+ * @param pattern path 模式(`+` 一段通配、`#` 多段通配,见 dbus 文档)。
+ * @return `SHREWD_LV_VIEW_ERR_OK`;参数不对 `ARG_INVALID`;总线拒了原样透传。
+ */
+int shrewd_lv_view_watch(shrewd_lv_view_app_t *app,
+                         shrewd_lv_view_watch_t *w,
+                         shrewd_basic_dbus_t *bus,
+                         const char *pattern,
+                         shrewd_lv_view_watch_fn fn,
+                         void *ctx);
+
+/** 退订。幂等。 */
+void shrewd_lv_view_unwatch(shrewd_lv_view_watch_t *w);
+
+/**
+ * 把攒下的通知**落地**:逐条调 `fn`。**只在 UI 线程调** ——
+ * `app_step` 会替你调,一般不用自己调。
+ */
+void shrewd_lv_view_watch_drain(shrewd_lv_view_watch_t *w);
 
 /*
  * ==========================================================================
@@ -918,8 +990,6 @@ int shrewd_lv_view_bind_list(lv_obj_t *container,
  * 批量是关键:50 个字段变化不该唤醒 UI 线程 50 次。一次 drain 吃掉整队,
  * 由 effect 去重、LVGL 合并重绘。
  */
-
-#include "shrewd-basic/dbus/dbus.h"
 
 /**
  * 桥。`state` 是私有的(队列 + 锁),由 init 分配 —— 不把 pthread 漏进公共头,

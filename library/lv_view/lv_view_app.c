@@ -126,6 +126,10 @@ int shrewd_lv_view_app_step(shrewd_lv_view_app_t *app) {
     if (NULL != app->bridge) {
         (void)shrewd_lv_view_bridge_drain(app->bridge);
     }
+    /* 订阅来的通知也在这一步落地 —— 回调跑在总线分发线程,这里才在 UI 线程。 */
+    for (size_t i = 0; i < app->watch_count; ++i) {
+        shrewd_lv_view_watch_drain(app->watches[i]);
+    }
     lv_timer_handler();
     return SHREWD_LV_VIEW_ERR_OK;
 }

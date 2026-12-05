@@ -193,3 +193,15 @@ target_link_libraries(shrewd-lv-view-transition
             shrewd-lv-view-warnings)
 
 add_test(NAME shrewd-lv-view.transition COMMAND shrewd-lv-view-transition)
+
+# 订阅 + 线程搬运:回调必须在 UI 线程。
+add_executable(shrewd-lv-view-watch
+        test_watch.c
+        lvgl_fixture.c)
+
+target_link_libraries(shrewd-lv-view-watch
+        PRIVATE
+            shrewd-lv-view
+            shrewd-lv-view-warnings)
+
+add_test(NAME shrewd-lv-view.watch COMMAND shrewd-lv-view-watch)
