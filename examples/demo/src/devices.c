@@ -55,8 +55,9 @@ void demo_devices_init(void) {
         /* 0..100 之内:slider / gauge 的量程就是它,出去了会顶满。 */
         d->battery_val = 20 + (10 * i);
         s_shadow[i] = d->battery_val;
-        (void)shrewd_basic_reflect_ref_bind(&d->name, d->name_buf, sizeof(d->name_buf));
-        (void)shrewd_basic_reflect_ref_bind(&d->battery, &d->battery_val, sizeof(d->battery_val));
+        (void)shrewd_basic_reflect_ref_bind_raw(&d->name, d->name_buf, sizeof(d->name_buf));
+        (void)shrewd_basic_reflect_ref_bind_raw(
+            &d->battery, &d->battery_val, sizeof(d->battery_val));
     }
 }
 

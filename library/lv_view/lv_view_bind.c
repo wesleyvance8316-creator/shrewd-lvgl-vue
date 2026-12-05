@@ -125,7 +125,7 @@ static void binding_changed(lv_event_t *e) {
     if (SHREWD_LV_VIEW_ERR_OK != b->target.read(b->obj, b->scratch, b->ref->size, b->target.ctx)) {
         return;
     }
-    (void)shrewd_basic_reflect_ref_set(b->ref, b->scratch, b->ref->size);
+    (void)shrewd_basic_reflect_ref_set(b->ref, b->scratch);
 }
 
 /** widget 删除 → 解绑 + 释放。绑定随 widget 死(§3)。 */
@@ -589,7 +589,7 @@ int shrewd_lv_view_ref_sync(shrewd_basic_reflect_ref_t *ref) {
         return SHREWD_LV_VIEW_ERR_MEM_NOMEM;
     }
     (void)memcpy(tmp, ref->slot, ref->size);
-    int status = shrewd_basic_reflect_ref_set(ref, tmp, ref->size);
+    int status = shrewd_basic_reflect_ref_set(ref, tmp);
     (void)shrewd_basic_platform_free(&tmp);
     return status;
 }

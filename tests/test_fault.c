@@ -116,7 +116,7 @@ static void test_bind_oom_leaves_no_hook(void) {
     memset(buf, 0, sizeof(buf));
     shrewd_basic_reflect_ref_t ref;
     check_eq_i32(
-        shrewd_basic_reflect_ref_bind(&ref, buf, sizeof(buf)), SHREWD_BASIC_ERR_OK, "ref_init");
+        shrewd_basic_reflect_ref_bind_raw(&ref, buf, sizeof(buf)), SHREWD_BASIC_ERR_OK, "ref_init");
 
     size_t base = shrewd_lv_view_bind_count();
     lv_obj_t *label = lv_label_create(box);

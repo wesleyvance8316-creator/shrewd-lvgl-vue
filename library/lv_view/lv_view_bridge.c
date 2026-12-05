@@ -119,7 +119,7 @@ int shrewd_lv_view_bridge_drain(shrewd_lv_view_bridge_t *b) {
 
     while (NULL != first) {
         bridge_delivery_t *next = first->next;
-        (void)shrewd_basic_reflect_ref_set(first->ref, first->value, first->size);
+        (void)shrewd_basic_reflect_ref_set(first->ref, first->value);
         void *value = first->value;
         void *self = first;
         (void)shrewd_basic_platform_free(&value);

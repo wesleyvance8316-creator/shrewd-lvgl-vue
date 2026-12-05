@@ -53,6 +53,6 @@ void form_wizard_home_init(form_wizard_home_t *p) {
     memset(p, 0, sizeof(*p));
     p->base.desc = &form_wizard_home_desc;
     /* 状态:ref 指向同 struct 里的槽位。 */
-    (void)shrewd_basic_reflect_ref_bind(&p->title, p->title_buf, sizeof(p->title_buf));
+    (void)shrewd_basic_reflect_ref_bind_raw(&p->title, p->title_buf, sizeof(p->title_buf));
     (void)snprintf(p->title_buf, sizeof(p->title_buf), "%s", "form_wizard");
 }

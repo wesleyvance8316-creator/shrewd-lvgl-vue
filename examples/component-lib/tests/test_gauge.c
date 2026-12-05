@@ -82,7 +82,8 @@ static void test_binding(void) {
     lv_obj_t *g = demo_gauge_create(lv_screen_active());
     int32_t v = 30;
     shrewd_basic_reflect_ref_t ref;
-    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_bind(&ref, &v, sizeof(v)), "ref_init");
+    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_bind_raw(&ref, &v, sizeof(v)),
+          "ref_init");
     check(SHREWD_LV_VIEW_ERR_OK == demo_bind_gauge_value(g, &ref), "bind_gauge_value");
 
     check(30 == demo_gauge_get_value(g), "ref drives the widget on bind");

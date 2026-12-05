@@ -182,7 +182,7 @@ static int home_create(shrewd_lv_view_page_t *base, lv_obj_t *container, const v
     lv_obj_set_size(p->list, lv_pct(100), lv_pct(100));
     lv_obj_set_style_pad_all(p->list, 0, 0);
 
-    (void)shrewd_basic_reflect_ref_bind(&p->source_ref, &p->source, sizeof(p->source));
+    (void)shrewd_basic_reflect_ref_bind_raw(&p->source_ref, &p->source, sizeof(p->source));
     return shrewd_lv_view_bind_list(p->list, &p->source_ref, &g_rows, p);
 }
 
@@ -232,7 +232,7 @@ static int detail_create(shrewd_lv_view_page_t *base, lv_obj_t *container, const
     p->level_val = (NULL != p->dev) ? p->dev->battery_val : 0;
     p->level_at_open = p->level_val;
     p->dirty = 0;
-    (void)shrewd_basic_reflect_ref_bind(&p->level, &p->level_val, sizeof(p->level_val));
+    (void)shrewd_basic_reflect_ref_bind_raw(&p->level, &p->level_val, sizeof(p->level_val));
 
     p->base.root = page_root(container);
     page_stack(p->base.root);
@@ -324,7 +324,7 @@ static int settings_create(shrewd_lv_view_page_t *base, lv_obj_t *container, con
     (void)params;
     demo_settings_page_t *p = (demo_settings_page_t *)base;
     p->volume_val = 40;
-    (void)shrewd_basic_reflect_ref_bind(&p->volume, &p->volume_val, sizeof(p->volume_val));
+    (void)shrewd_basic_reflect_ref_bind_raw(&p->volume, &p->volume_val, sizeof(p->volume_val));
 
     p->base.root = page_root(container);
     page_stack(p->base.root);

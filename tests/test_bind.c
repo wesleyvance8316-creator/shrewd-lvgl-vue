@@ -48,7 +48,8 @@ static void test_one_way(void) {
     char buf[32];
     memset(buf, 0, sizeof(buf));
     shrewd_basic_reflect_ref_t ref;
-    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_bind(&ref, buf, sizeof(buf)), "ref_init");
+    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_bind_raw(&ref, buf, sizeof(buf)),
+          "ref_init");
     (void)strncpy(buf, "hello", sizeof(buf) - 1);
 
     check(SHREWD_LV_VIEW_ERR_OK == shrewd_lv_view_bind_label_text(label, &ref), "bind_label_text");
@@ -68,7 +69,7 @@ static void test_two_way(void) {
 
     int32_t value = 0;
     shrewd_basic_reflect_ref_t ref;
-    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_bind(&ref, &value, sizeof(value)),
+    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_bind_raw(&ref, &value, sizeof(value)),
           "ref_init");
     check(SHREWD_LV_VIEW_ERR_OK == shrewd_lv_view_bind_slider_value(slider, &ref),
           "bind_slider_value");
@@ -92,7 +93,7 @@ static void test_applying_guard(void) {
 
     int32_t value = 1;
     shrewd_basic_reflect_ref_t ref;
-    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_bind(&ref, &value, sizeof(value)),
+    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_bind_raw(&ref, &value, sizeof(value)),
           "ref_init");
 
     g_read_calls = 0;
@@ -118,7 +119,8 @@ static void test_delete_cleanup(void) {
     char buf[32];
     memset(buf, 0, sizeof(buf));
     shrewd_basic_reflect_ref_t ref;
-    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_bind(&ref, buf, sizeof(buf)), "ref_init");
+    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_bind_raw(&ref, buf, sizeof(buf)),
+          "ref_init");
 
     check(SHREWD_LV_VIEW_ERR_OK == shrewd_lv_view_bind_label_text(label, &ref), "bind_label_text");
     lv_obj_delete(label);
@@ -136,7 +138,8 @@ static void test_bind_prop(void) {
 
     int32_t v = 30;
     shrewd_basic_reflect_ref_t ref;
-    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_bind(&ref, &v, sizeof(v)), "ref_init");
+    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_bind_raw(&ref, &v, sizeof(v)),
+          "ref_init");
     check(SHREWD_LV_VIEW_ERR_OK
               == shrewd_lv_view_bind_prop(slider, LV_PROPERTY_SLIDER_VALUE, &ref, 0),
           "bind_prop");
@@ -149,7 +152,7 @@ static void test_bind_prop(void) {
     /* 类型校验:宽度对不上**必须拒**,不能带着错宽度进 setter。 */
     int16_t narrow = 0;
     shrewd_basic_reflect_ref_t bad;
-    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_bind(&bad, &narrow, sizeof(narrow)),
+    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_bind_raw(&bad, &narrow, sizeof(narrow)),
           "ref_init narrow");
     check(SHREWD_LV_VIEW_ERR_ARG_INVALID
               == shrewd_lv_view_bind_prop(slider, LV_PROPERTY_SLIDER_VALUE, &bad, 0),
@@ -161,7 +164,7 @@ static void test_bind_prop(void) {
     lv_obj_t *slider2 = lv_slider_create(lv_screen_active());
     int32_t v2 = 0;
     shrewd_basic_reflect_ref_t ref2;
-    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_bind(&ref2, &v2, sizeof(v2)),
+    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_bind_raw(&ref2, &v2, sizeof(v2)),
           "ref_init 2");
     check(SHREWD_LV_VIEW_ERR_OK
               == shrewd_lv_view_bind_prop(
@@ -181,7 +184,8 @@ static void test_bind_count(void) {
     char buf[32];
     memset(buf, 0, sizeof(buf));
     shrewd_basic_reflect_ref_t ref;
-    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_bind(&ref, buf, sizeof(buf)), "ref_init");
+    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_bind_raw(&ref, buf, sizeof(buf)),
+          "ref_init");
     for (int i = 0; i < 5; ++i) {
         lv_obj_t *label = lv_label_create(box);
         check(SHREWD_LV_VIEW_ERR_OK == shrewd_lv_view_bind_label_text(label, &ref), "bind");

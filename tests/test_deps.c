@@ -27,13 +27,12 @@ int main(void) {
 
     int32_t storage = 0;
     shrewd_basic_reflect_ref_t ref;
-    check_eq_i32(shrewd_basic_reflect_ref_bind(&ref, &storage, sizeof(storage)),
+    check_eq_i32(shrewd_basic_reflect_ref_bind_raw(&ref, &storage, sizeof(storage)),
                  SHREWD_BASIC_ERR_OK,
                  "ref_init");
 
     int32_t next = 42;
-    check_eq_i32(
-        shrewd_basic_reflect_ref_set(&ref, &next, sizeof(next)), SHREWD_BASIC_ERR_OK, "ref_set");
+    check_eq_i32(shrewd_basic_reflect_ref_set(&ref, &next), SHREWD_BASIC_ERR_OK, "ref_set");
     check_eq_i32(*(const int32_t *)shrewd_basic_reflect_ref_get(&ref), 42, "ref round-trip");
 
     return test_done("test_deps");

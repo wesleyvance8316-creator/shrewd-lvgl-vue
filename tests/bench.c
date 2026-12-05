@@ -137,7 +137,7 @@ static size_t list_measure(const shrewd_lv_view_list_desc_t *desc, uint32_t n, c
     shrewd_lv_view_list_t slot;
     memset(&slot, 0, sizeof(slot));
     shrewd_basic_reflect_ref_t ref;
-    (void)shrewd_basic_reflect_ref_bind(&ref, &slot, sizeof(slot));
+    (void)shrewd_basic_reflect_ref_bind_raw(&ref, &slot, sizeof(slot));
 
     mem_t before = mem_now();
     (void)shrewd_lv_view_bind_list(container, &ref, desc, NULL);
@@ -159,7 +159,7 @@ static void bench_memory(void) {
     {
         static char buf[32];
         shrewd_basic_reflect_ref_t ref;
-        (void)shrewd_basic_reflect_ref_bind(&ref, buf, sizeof(buf));
+        (void)shrewd_basic_reflect_ref_bind_raw(&ref, buf, sizeof(buf));
         lv_obj_t *box = lv_obj_create(lv_screen_active());
         mem_t before = mem_now();
         for (int i = 0; i < 100; ++i) {
@@ -191,7 +191,7 @@ static void bench_memory(void) {
         (void)shrewd_lv_view_bridge_init(&bridge);
         static int32_t val;
         shrewd_basic_reflect_ref_t ref;
-        (void)shrewd_basic_reflect_ref_bind(&ref, &val, sizeof(val));
+        (void)shrewd_basic_reflect_ref_bind_raw(&ref, &val, sizeof(val));
         mem_t before = mem_now();
         for (int i = 0; i < 1000; ++i) {
             int32_t v = i;
@@ -218,7 +218,7 @@ static void bench_time(void) {
         shrewd_lv_view_list_t slot;
         memset(&slot, 0, sizeof(slot));
         shrewd_basic_reflect_ref_t ref;
-        (void)shrewd_basic_reflect_ref_bind(&ref, &slot, sizeof(slot));
+        (void)shrewd_basic_reflect_ref_bind_raw(&ref, &slot, sizeof(slot));
         (void)shrewd_lv_view_bind_list(container, &ref, &g_desc_full, NULL);
 
         double best = 1e18;
@@ -261,7 +261,7 @@ static void bench_time(void) {
         shrewd_lv_view_list_t slot;
         memset(&slot, 0, sizeof(slot));
         shrewd_basic_reflect_ref_t ref;
-        (void)shrewd_basic_reflect_ref_bind(&ref, &slot, sizeof(slot));
+        (void)shrewd_basic_reflect_ref_bind_raw(&ref, &slot, sizeof(slot));
         (void)shrewd_lv_view_bind_list(container, &ref, &g_desc_win, NULL);
         slot.items = g_items;
         slot.count = N_ITEMS;
@@ -281,7 +281,7 @@ static void bench_time(void) {
         (void)shrewd_lv_view_bridge_init(&bridge);
         static int32_t val;
         shrewd_basic_reflect_ref_t ref;
-        (void)shrewd_basic_reflect_ref_bind(&ref, &val, sizeof(val));
+        (void)shrewd_basic_reflect_ref_bind_raw(&ref, &val, sizeof(val));
         double t0 = now_us();
         for (int i = 0; i < 1000; ++i) {
             int32_t v = i;
@@ -310,7 +310,7 @@ static void bench_ref_set(void) {
         lv_obj_t *box = lv_obj_create(lv_screen_active());
         static char buf[32];
         shrewd_basic_reflect_ref_t ref;
-        (void)shrewd_basic_reflect_ref_bind(&ref, buf, sizeof(buf));
+        (void)shrewd_basic_reflect_ref_bind_raw(&ref, buf, sizeof(buf));
         for (int i = 0; i < n; ++i) {
             lv_obj_t *l = lv_label_create(box);
             (void)shrewd_lv_view_bind_label_text(l, &ref);

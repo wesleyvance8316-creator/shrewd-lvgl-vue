@@ -24,8 +24,10 @@ static void test_batch(void) {
     int32_t b = 0;
     shrewd_basic_reflect_ref_t ra;
     shrewd_basic_reflect_ref_t rb;
-    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_bind(&ra, &a, sizeof(a)), "ref_init a");
-    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_bind(&rb, &b, sizeof(b)), "ref_init b");
+    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_bind_raw(&ra, &a, sizeof(a)),
+          "ref_init a");
+    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_bind_raw(&rb, &b, sizeof(b)),
+          "ref_init b");
 
     int32_t va = 11;
     int32_t vb = 22;
@@ -74,7 +76,7 @@ static void test_multithreaded(void) {
 
     int32_t value = 0;
     shrewd_basic_reflect_ref_t ref;
-    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_bind(&ref, &value, sizeof(value)),
+    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_bind_raw(&ref, &value, sizeof(value)),
           "ref_init");
 
     pthread_t threads[THREADS];
@@ -114,7 +116,7 @@ static void test_dbus_integration(void) {
 
     int32_t value = 0;
     shrewd_basic_reflect_ref_t ref;
-    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_bind(&ref, &value, sizeof(value)),
+    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_bind_raw(&ref, &value, sizeof(value)),
           "ref_init");
 
     /* 挂一个节点,给它一个 int32 的类型 */

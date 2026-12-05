@@ -547,9 +547,9 @@ int shrewd_lv_view_nav_init(shrewd_lv_view_nav_t *nav,
     nav->branch_count = 1;
     nav->current = 0;
     /* 可绑定的导航状态(§6.4):壳的 UI 是它们的绑定。 */
-    (void)shrewd_basic_reflect_ref_bind(
+    (void)shrewd_basic_reflect_ref_bind_raw(
         &nav->current_name, nav->current_name_buf, sizeof(nav->current_name_buf));
-    (void)shrewd_basic_reflect_ref_bind(
+    (void)shrewd_basic_reflect_ref_bind_raw(
         &nav->current_branch, &nav->current_branch_val, sizeof(nav->current_branch_val));
     return SHREWD_LV_VIEW_ERR_OK;
 }
@@ -565,10 +565,10 @@ static void nav_publish(shrewd_lv_view_nav_t *nav) {
     char name_buf[sizeof(nav->current_name_buf)];
     (void)memset(name_buf, 0, sizeof(name_buf));
     (void)strncpy(name_buf, name, sizeof(name_buf) - 1);
-    (void)shrewd_basic_reflect_ref_set(&nav->current_name, name_buf, sizeof(name_buf));
+    (void)shrewd_basic_reflect_ref_set(&nav->current_name, name_buf);
     (void)memcpy(nav->current_name_buf, name_buf, sizeof(name_buf));
     uint32_t branch_val = (uint32_t)nav->current;
-    (void)shrewd_basic_reflect_ref_set(&nav->current_branch, &branch_val, sizeof(branch_val));
+    (void)shrewd_basic_reflect_ref_set(&nav->current_branch, &branch_val);
     nav->current_branch_val = branch_val;
     nav_focus_sync(nav); /* 焦点也是导航状态的绑定 */
 }

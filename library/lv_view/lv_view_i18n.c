@@ -53,7 +53,7 @@ int shrewd_lv_view_i18n_init(shrewd_lv_view_i18n_t *d,
     d->key_count = key_count;
     d->table = table;
     d->current_val = language;
-    return shrewd_basic_reflect_ref_bind(&d->current, &d->current_val, sizeof(d->current_val));
+    return shrewd_basic_reflect_ref_bind_raw(&d->current, &d->current_val, sizeof(d->current_val));
 }
 
 int shrewd_lv_view_i18n_set_language(shrewd_lv_view_i18n_t *d, uint32_t language) {
@@ -64,7 +64,7 @@ int shrewd_lv_view_i18n_set_language(shrewd_lv_view_i18n_t *d, uint32_t language
         return SHREWD_LV_VIEW_ERR_ARG_INVALID;
     }
     /* 一次 ref_set,所有绑过的标签一起换 —— 别去遍历 widget(§3)。 */
-    return shrewd_basic_reflect_ref_set(&d->current, &language, sizeof(language));
+    return shrewd_basic_reflect_ref_set(&d->current, &language);
 }
 
 int shrewd_lv_view_i18n_set_language_by_name(shrewd_lv_view_i18n_t *d, const char *name) {

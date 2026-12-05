@@ -29,8 +29,8 @@ int form_wizard_draft_init(form_wizard_draft_t *d) {
     d->interval = 10;
     d->threshold = 80;
     /* `own`:SSID 是 UI 本地状态(页面销毁就没了),数据归 ref 持有。 */
-    (void)shrewd_basic_reflect_ref_own(&d->ssid, 32);
-    (void)shrewd_basic_reflect_ref_set(&d->ssid, "sensor-net", 11);
+    (void)shrewd_basic_reflect_ref_own_raw(&d->ssid, 32);
+    (void)shrewd_basic_reflect_ref_set(&d->ssid, "sensor-net");
 
     /* 标量:`bind` 到同 struct 里的槽位 —— 一行一对。 */
     (void)SHREWD_LV_VIEW_REF_INIT(d, channel);
@@ -73,7 +73,7 @@ void form_wizard_step_init(form_wizard_step_t *p,
     memset(p, 0, sizeof(*p));
     p->base.desc = desc;
     p->draft = draft;
-    (void)shrewd_basic_reflect_ref_bind(&p->err, p->err_buf, sizeof(p->err_buf));
+    (void)shrewd_basic_reflect_ref_bind_raw(&p->err, p->err_buf, sizeof(p->err_buf));
 }
 
 /* --- 版面:全部随容器推导,不写死像素 --------------------------------- */

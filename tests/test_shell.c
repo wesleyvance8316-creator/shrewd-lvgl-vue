@@ -94,7 +94,7 @@ static void test_tab_bar_target(void) {
     }
     uint32_t branch = 0;
     shrewd_basic_reflect_ref_t ref;
-    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_bind(&ref, &branch, sizeof(branch)),
+    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_bind_raw(&ref, &branch, sizeof(branch)),
           "ref_init");
     check(SHREWD_LV_VIEW_ERR_OK == shrewd_lv_view_bind_tab_bar(bar, &ref), "bind_tab_bar");
 

@@ -530,7 +530,7 @@ typedef struct shrewd_lv_view_target {
 
 /** 把 @p obj 的 `name_ref` 指到它自己的 `name` 槽位。 */
 #define SHREWD_LV_VIEW_REF_INIT(obj, name)                                                         \
-    shrewd_basic_reflect_ref_bind(&(obj)->name##_ref, &(obj)->name, sizeof((obj)->name))
+    shrewd_basic_reflect_ref_bind_raw(&(obj)->name##_ref, &(obj)->name, sizeof((obj)->name))
 
 /**
  * 建一条绑定。底层机制单点:applying 抑制、LV_EVENT_DELETE 清理都在这里。

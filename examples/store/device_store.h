@@ -64,7 +64,8 @@ static inline int device_store_init(device_store_t *store) {
     for (int r = 0; r < DEVICE_STORE_MAX; ++r) {
         for (int f = 0; f < DEVICE_STORE_FIELD_COUNT; ++f) {
             /* 字段宽度都是 int32_t;要别的宽度就在这儿分。 */
-            int status = shrewd_basic_reflect_ref_own(&store->rows[r].fields[f], sizeof(int32_t));
+            int status
+                = shrewd_basic_reflect_ref_own_raw(&store->rows[r].fields[f], sizeof(int32_t));
             if (0 != status) {
                 return status;
             }

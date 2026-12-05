@@ -60,8 +60,7 @@ static void test_state_is_source(void) {
     char buf[32];
     (void)memset(buf, 0, sizeof(buf));
     (void)memcpy(buf, "changed", 8);
-    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_set(&card.title, buf, sizeof(buf)),
-          "ref_set title");
+    check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_set(&card.title, buf), "ref_set title");
     check(0 == strcmp("changed", lv_label_get_text(card_label(&card))), "label follows state");
 
     check(SHREWD_BASIC_ERR_OK == shrewd_basic_reflect_ref_set_i32(&card.level, 90),
@@ -96,7 +95,7 @@ static void test_dispose_cascades(void) {
        而不是去碰已释放的内存。 */
     char pad[32];
     (void)memset(pad, 0, sizeof(pad));
-    check(SHREWD_BASIC_ERR_OK != shrewd_basic_reflect_ref_set(&card.title, pad, sizeof(pad)),
+    check(SHREWD_BASIC_ERR_OK != shrewd_basic_reflect_ref_set(&card.title, pad),
           "dispose 之后再写要报错,不能崩");
 }
 
@@ -139,7 +138,7 @@ static void test_vmodel(void) {
     int32_t external = 10;
     shrewd_basic_reflect_ref_t ext_ref;
     check(SHREWD_BASIC_ERR_OK
-              == shrewd_basic_reflect_ref_bind(&ext_ref, &external, sizeof(external)),
+              == shrewd_basic_reflect_ref_bind_raw(&ext_ref, &external, sizeof(external)),
           "ref_init");
 
     demo_card_params_t params = {

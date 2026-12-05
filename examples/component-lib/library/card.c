@@ -17,10 +17,10 @@ int demo_card_create(demo_card_t *c,
     memset(c, 0, sizeof(*c));
 
     /* 1. 状态:`own` —— 片段是 UI 本地状态,数据归 ref 持有。 */
-    if (SHREWD_BASIC_ERR_OK != shrewd_basic_reflect_ref_own(&c->title, 32)) {
+    if (SHREWD_BASIC_ERR_OK != shrewd_basic_reflect_ref_own_raw(&c->title, 32)) {
         return SHREWD_LV_VIEW_ERR_ARG_INVALID;
     }
-    if (SHREWD_BASIC_ERR_OK != shrewd_basic_reflect_ref_own(&c->level, sizeof(int32_t))) {
+    if (SHREWD_BASIC_ERR_OK != shrewd_basic_reflect_ref_own_raw(&c->level, sizeof(int32_t))) {
         return SHREWD_LV_VIEW_ERR_ARG_INVALID;
     }
     if (NULL != params) {
@@ -31,7 +31,7 @@ int demo_card_create(demo_card_t *c,
             char buf[32];
             (void)memset(buf, 0, sizeof(buf));
             (void)strncpy(buf, params->title, sizeof(buf) - 1);
-            (void)shrewd_basic_reflect_ref_set(&c->title, buf, sizeof(buf));
+            (void)shrewd_basic_reflect_ref_set(&c->title, buf);
         }
         (void)shrewd_basic_reflect_ref_set_i32(&c->level, params->level);
     }
