@@ -21,7 +21,7 @@ static void *feed_main(void *arg) {
         if (100 < v) {
             v = 0;
         }
-        /* 铁律:别的线程不许 ref_set,只能 post。 */
+        /* 别的线程不许 ref_set(那是 UI 线程的事),只管写总线。 */
         (void)shrewd_lv_view_bridge_post(g_bridge, &g_device->battery, &v, sizeof(v));
         usleep(20 * 1000);
     }

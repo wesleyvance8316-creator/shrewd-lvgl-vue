@@ -29,7 +29,8 @@ shrewd_basic_reflect_ref_set(&title, "world", 6);
 2. **`bind_*` 是一条声明** —— "这个 widget 显示这个 ref"。之后不用管。
 3. **写 ref 就是改数据** —— 自动传播到所有绑了它的地方。
 
-还有一条铁律,别的都好说:**所有 `ref_set` 必须发生在跑 `lv_timer_handler()`
+还有一条规矩,别的都好说:**约束的主体是 GUI 的订阅回调,不是所有数据写入者**
+—— 订阅回调跑在总线的分发线程,里面只做搬运;`ref_set` 只能在跑 `lv_timer_handler()`
 的那个线程**。别的线程要送数据进来,走桥(§6)。
 
 ---
@@ -257,7 +258,7 @@ static const shrewd_lv_view_list_desc_t desc = {
 
 ## 6. 数据从别的线程来
 
-铁律:所有 `ref_set` 都得在 UI 线程。数据侧只管 `post`:
+规矩:GUI 的订阅回调里只做搬运,`ref_set` 落在 UI 线程。数据侧只管写总线:
 
 ```c
 shrewd_lv_view_bridge_t bridge;

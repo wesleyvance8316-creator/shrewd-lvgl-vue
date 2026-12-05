@@ -2,8 +2,8 @@
  * @file devices.c
  * @brief 设备数据 + 一条采集线程。
  *
- * 采集线程**只 post 不碰 UI**(design.md §11 的铁律):改动经桥送到 UI 线程,
- * 由 `app_step` 里的 drain 统一落 ref。
+ * 采集线程**只写总线、不碰 UI**:数据住 dbus,GUI 订它 —— 采集方不认识 ref,
+ * 也不受「ref_set 在 UI 线程」那条约束(那是搬运方的事)。
  */
 #include "devices.h"
 

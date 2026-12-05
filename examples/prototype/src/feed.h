@@ -2,7 +2,8 @@
  * @file feed.h
  * @brief 模拟数据源:一条业务线程,定时改设备状态。
  *
- * 它在**别的线程**,所以不能直接 ref_set(effect 里是 lv_* —— 铁律)。
+ * 它在**别的线程**,所以不能直接 ref_set(effect 里是 lv_*)——
+ * 但这条约束是给**搬运方**的,采集方只管写总线。
  * 走桥:post 入队,UI 线程 drain。
  */
 #ifndef PROTOTYPE_FEED_H

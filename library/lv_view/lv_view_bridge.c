@@ -2,9 +2,10 @@
  * @file lv_view_bridge.c
  * @brief 跨线程桥(design.md §11)。
  *
- * **铁律:所有 ref_set 必须发生在跑 lv_timer_handler() 的那个线程** —— effect
- * 同步重跑、里面是 lv_* 调用。桥只做投递:数据侧 `post` 入队,UI 线程 `drain`
- * 一次性出队再逐个 ref_set。
+ * **规矩的主体是 GUI 的订阅回调,不是所有数据写入者。** 桥就是那条搬运通道:
+ * 回调跑在总线的分发线程、只做投递,UI 线程 `drain` 落地。因为 effect 同步
+ * 重跑、里面是 `lv_*` 调用,`ref_set` 只能在 UI 线程发生 —— 但那是**搬运方**
+ * 的约束,数据生产者只管 `dbus_set`。
  *
  * 批量由结构保证:post 只是入队,drain 整队吃掉,50 个字段变化不会唤醒 UI 线程
  * 50 次。effect 去重、LVGL 合并重绘。
