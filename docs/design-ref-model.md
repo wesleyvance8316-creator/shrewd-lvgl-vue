@@ -70,11 +70,11 @@ typedef struct {
 /* 现在:两行 + init,还要用户管 buf 的生命周期 */
 shrewd_ref_t title;
 char title_buf[32];
-shrewd_basic_reflect_ref_init(&p->title, p->title_buf, sizeof(p->title_buf));
+shrewd_basic_reflect_ref_bind(&p->title, p->title_buf, sizeof(p->title_buf));
 
 /* 以后:一行,数据 ref 自己持有 */
 shrewd_ref_t title;
-shrewd_ref_own(&p->title, 32);
+shrewd_basic_reflect_ref_own(&p->title, 32);
 ```
 
 `title_buf` 这种**伴生缓冲消失了** —— 这就是 `own` 那一半的价值。
@@ -145,12 +145,12 @@ size_t shrewd_basic_reflect_ref_size(const shrewd_basic_reflect_ref_t *ref);
  * 把现值**重新广播**一次(等价 `ref_set(ref, ref_get(ref), size)`,但那种写法是
  * `memcpy(x, x, n)` —— 重叠拷贝是 UB,所以单独给一个)。
  */
-int shrewd_basic_reflect_ref_sync(shrewd_basic_reflect_ref_t *ref);
+int shrewd_lv_view_ref_sync(shrewd_basic_reflect_ref_t *ref);
 
 /* --- 标量便捷:省掉 sizeof 和强转 ---------------------------------- */
 
-int shrewd_ref_set_i32(shrewd_basic_reflect_ref_t *ref, int32_t v);
-int32_t shrewd_ref_get_i32(const shrewd_basic_reflect_ref_t *ref);
+int shrewd_basic_reflect_ref_set_i32(shrewd_basic_reflect_ref_t *ref, int32_t v);
+int32_t shrewd_basic_reflect_ref_get_i32(const shrewd_basic_reflect_ref_t *ref);
 /* u32 / i64 / u64 / bool 同形;字符串仍走 set/get(宽度是缓冲长度)。 */
 ```
 
@@ -167,7 +167,7 @@ int32_t shrewd_ref_get_i32(const shrewd_basic_reflect_ref_t *ref);
 
 ### 3.2 兼容与迁移
 
-- `shrewd_basic_reflect_ref_init` → **改名 `ref_bind`**,语义不变(借用)。
+- `shrewd_basic_reflect_ref_bind` → **改名 `ref_bind`**,语义不变(借用)。
   留一个 `ref_init` 宏转接一个版本周期,并在 CHANGELOG 标为废弃。
 - `ref_t` 结构可能长字段(持有标记、内部指针)—— **ABI 变更,消费者重编**。
 - 这次**一次性做完再发版**,不再零敲碎打加字段。

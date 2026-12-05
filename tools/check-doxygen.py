@@ -6,7 +6,8 @@
 
     usage: tools/check-doxygen.py [PATH ...]
 
-不给 PATH 就扫 `include/` 和 `library/` 下的 `*.h`。
+不给 PATH 就扫 `include/` 与 `library/` 下的 `*.h`,**以及 shrewd-basic 的公开头**
+(跨仓:那边的接口文档一直是裸奔的,靠人盯盯不住)。
 """
 import re
 import sys
@@ -48,7 +49,14 @@ def check(path: Path):
 
 
 def main() -> int:
-    roots = [Path(a) for a in sys.argv[1:]] or [Path("include"), Path("library")]
+    if sys.argv[1:]:
+        roots = [Path(a) for a in sys.argv[1:]]
+    else:
+        roots = [Path("include"), Path("library")]
+        # 跨仓:兄弟仓的公开头也纳入。它不在本仓,但接口文档是一起的。
+        basic = Path(__file__).resolve().parent.parent.parent / "shrewd-basic" / "include"
+        if basic.is_dir():
+            roots.append(basic)
     files = []
     for r in roots:
         files.extend(sorted(r.rglob("*.h")) if r.is_dir() else [r])

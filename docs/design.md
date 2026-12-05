@@ -240,9 +240,9 @@ typedef struct {
     shrewd_basic_reflect_ref_t level;   int32_t level_val;
 } shrewd_demo_card_t;
 
-int  shrewd_demo_card_create(shrewd_demo_card_t *c, lv_obj_t *parent,
+int  demo_card_create(shrewd_demo_card_t *c, lv_obj_t *parent,
                              const shrewd_demo_card_params_t *p);
-void shrewd_demo_card_dispose(shrewd_demo_card_t *c);   /* 就一行 lv_obj_delete(c->root) */
+void demo_card_dispose(shrewd_demo_card_t *c);   /* 就一行 lv_obj_delete(c->root) */
 ```
 
 - **创建函数**:init 各 ref(槽位指向同 struct 里的字段)→ 建 widget 树 → 逐个绑定。

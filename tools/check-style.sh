@@ -62,6 +62,13 @@ for f in $(find library tests tools -name '*.c' | sort); do
     fi
 done
 
+echo "== doc-api"
+# 文档里的接口必须真的存在 —— 抓「文档还写着 ref_init」这类。
+# 重构改名时文档漏改过三处,靠人记是记不住的。
+if ! python3 tools/check-docs.py; then
+    fail=1
+fi
+
 echo "== doxygen"
 # 公开接口必须带 doxygen —— 参数、返回、所有权语义都在那里面写。
 # 缺就红:这条不靠自觉(以前只查格式和括号,注释一直没人管)。
