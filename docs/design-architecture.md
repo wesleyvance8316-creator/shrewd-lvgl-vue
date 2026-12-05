@@ -153,70 +153,20 @@ struct shrewd_basic_reflect_ref {
 **逃生舱**:`ref_bind_raw(ref, slot, size)`(无 type,退回现在的行为)——
 给「就是一坨字节」的场合。**例外,不是默认。**
 
-**深拷贝进槽位:还差一个口子。** 已经补上的是 `ops->release(pointee)`
-(**放掉它持有的一切、不动对象本身** —— `destroy` 去掉最后那一下),它让
-"就地清空一个槽位"成为可能。
+**深拷贝进槽位:三个口子配套,已经齐了。**
 
-但**克隆写进已有内存**还缺 `ops->copy_into(dst, src)`:`copy` 只能克隆出
-**新分配**的对象,而 ref 的槽位是定长缓冲,搬不进去(实测
-`destroy 旧 + copy 新 + 搬根` → `free(): invalid pointer`)。
+| 口子 | 干什么 |
+|---|---|
+| `ops->release(pointee)` | 放掉它持有的一切,**不动对象本身**(`destroy` 去掉最后那一下) |
+| `ops->copy_into(dst, src)` | 把内容(含目标)克隆进**给定的**根(`copy` 去掉"分配新根") |
+| `shrewd_basic_reflect_copy_into` | 通用逐字段克隆;只有 `copy` 没 `copy_into` 的类型拒 |
 
-**在那之前立了一条安全规矩**:声明了 `ops->copy` 的类型(持有指针)
-**不许浅拷贝** —— 共享指针之后两边各 release 一次就是双释放。`ref_set` 现在
-**宁可拒**(`REFLECT_NOT_SUPPORTED`)。没 `ops->copy` 的类型 memcpy 就是完整
-拷贝,安全。
+`ref_set` 的持有类型路径就是 **`release` 旧 + `copy_into` 新**。
+没这两个口子时只能浅拷贝,而浅拷贝会让槽位和源共享指针 → **双释放**。
 
-### 4.1 变更粒度:**整块通知**
-
-`ref_set` 通知**整块**的订阅者。细粒度靠**拆 ref**(每个字段一个 ref,
-各绑各的存储)达成,**不靠箱子懂字段**。
-
-**规矩:一个存储位置只属于一个 ref** —— 不许既绑整 struct、又绑它字段,
-否则从字段写进去整块的订阅者听不到 = 静默不同步。
-
-配套:`ref_batch_begin/commit`(攒一批写、一次通知)解「一次总线消息改多字段」。
-
-### 4.3 「path → ref」映射归应用,框架只给 `watch`
-
-映射**不是一对一**:一个 path 落到多个 ref、多个 path 聚合成一个 ref、
-通配订阅一条通知落一堆、还有派生(`computed`)。**表一旦进框架,就得处理
-一对多 / 通配 / 聚合 —— 那是长成一个小规则引擎。**
-
-Vue 的答案是:**映射写在组件里**(`watch(store.x, v => this.y = v)`),
-不是全局表。对应过来:
-
-```c
-/* 框架给的原语:订阅 + **保证 fn 跑在 UI 线程** */
-int shrewd_lv_view_watch(bus, const char *pattern,
-                         shrewd_lv_view_watch_fn fn, void *ctx);
-
-/* 应用在 fn 里自由映射 —— 已经在 UI 线程 */
-static int on_battery(void *ctx, const note_t *n) {
-    ref_set(&g_vm.battery, n->value);
-    return 0;
-}
-```
-
-**原语归框架(`watch` + 线程搬运),映射归应用。** `{path, ref}` 表是应用
-可以自己写的一层糖,不进 API —— 真实映射常常要过滤、聚合、钳位,那是代码的活。
-
-**唯一必须框架兜住的**:`watch` 的回调**保证跑在 UI 线程**。每个 GUI 都会
-写错这一点,而写错了是静默崩溃。
-
-### 4.4 UI 不自动写回 dbus
-
-| | 自动写回 | 显式 `dbus_set` |
-|---|---|---|
-| UI 是数据生产者? | **是**(错) | 否,是**请求方** |
-| 守卫 / 钳位生效? | 绕不过去 | 自然生效 |
-| UI 本地状态(草稿 / 滚动位置) | **被迫上总线** | 自己留着 |
-| 回环防护 | **必须**(ref→dbus→notify→ref→…) | 天然没有 |
-
-**回环那条尤其脏** —— 得靠标志位去重,而**总线已经有 `version`**:
-显式写回时用它判重,比在 GUI 里加标志干净。
-
-一句话:**UI 不是数据生产者,是请求方。** 写回由 ViewModel 显式发
-`dbus_set`;真值以通知为准;乐观更新是可选模式,不是默认。
+**安全规矩**:声明了 `ops->copy` / `ops->copy_into` 的类型(持有指针)不许
+浅拷贝 —— `ref_set` 走深拷贝;只有 `destroy` 没 `release`、只有 `copy` 没
+`copy_into` 的类型都**拒**(放不了一半,不猜)。
 
 ### 4.2 为什么整块而不是按字段追踪
 
